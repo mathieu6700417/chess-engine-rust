@@ -7,6 +7,7 @@ use crate::zobrist::Zobrist;
 
 #[derive(Clone)]
 pub struct StateInfo {
+
     pub key: Key,
     pub pawn_key: Key,
     pub material_key: Key,
@@ -169,6 +170,7 @@ fn cuckoo_h2(key: Key) -> usize {
     ((key >> 16) & 0x1FFF) as usize
 }
 
+#[derive(Clone)]
 pub struct Position {
     pub board: [Piece; 64],
     pub by_type_bb: [Bitboard; 8],

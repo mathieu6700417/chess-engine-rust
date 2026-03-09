@@ -119,7 +119,7 @@ fn test_cluster_default() {
 fn test_tt_creation() {
     let tt = TranspositionTable::new(1); // 1 MB
     assert!(tt.cluster_count > 0);
-    assert_eq!(tt.generation, 0);
+    assert_eq!(tt.generation(), 0);
 }
 
 #[test]
@@ -131,7 +131,7 @@ fn test_tt_probe_miss() {
 
 #[test]
 fn test_tt_store_and_probe_hit() {
-    let mut tt = TranspositionTable::new(1);
+    let tt = TranspositionTable::new(1);
     let key: Key = 0x123456789ABCDEF0;
     let m = Move::new(Square::E2, Square::E4);
 
@@ -148,7 +148,7 @@ fn test_tt_store_and_probe_hit() {
 
 #[test]
 fn test_tt_store_different_keys() {
-    let mut tt = TranspositionTable::new(1);
+    let tt = TranspositionTable::new(1);
     let key1: Key = 0x1111111111111111;
     let key2: Key = 0x2222222222222222;
     let m1 = Move::new(Square::E2, Square::E4);
@@ -168,17 +168,17 @@ fn test_tt_store_different_keys() {
 
 #[test]
 fn test_tt_new_search_increments_generation() {
-    let mut tt = TranspositionTable::new(1);
-    assert_eq!(tt.generation, 0);
+    let tt = TranspositionTable::new(1);
+    assert_eq!(tt.generation(), 0);
     tt.new_search();
-    assert_eq!(tt.generation, GENERATION_DELTA);
+    assert_eq!(tt.generation(), GENERATION_DELTA);
     tt.new_search();
-    assert_eq!(tt.generation, 2 * GENERATION_DELTA);
+    assert_eq!(tt.generation(), 2 * GENERATION_DELTA);
 }
 
 #[test]
 fn test_tt_clear() {
-    let mut tt = TranspositionTable::new(1);
+    let tt = TranspositionTable::new(1);
     let key: Key = 0x123456789ABCDEF0;
     tt.store(key, 100, false, Bound::Exact, 10, Move::new(Square::E2, Square::E4), 50);
     tt.new_search();
@@ -186,7 +186,7 @@ fn test_tt_clear() {
 
     let (found, _) = tt.probe(key);
     assert!(!found);
-    assert_eq!(tt.generation, 0);
+    assert_eq!(tt.generation(), 0);
 }
 
 #[test]
@@ -197,7 +197,7 @@ fn test_tt_hashfull_empty() {
 
 #[test]
 fn test_tt_hashfull_after_stores() {
-    let mut tt = TranspositionTable::new(1);
+    let tt = TranspositionTable::new(1);
     // Store many entries
     for i in 0..1000u64 {
         let key = i * 0x123456789;
@@ -260,7 +260,7 @@ fn test_generation_mask_preserves_high_bits() {
 
 #[test]
 fn test_deeper_entry_replaces_shallower() {
-    let mut tt = TranspositionTable::new(1);
+    let tt = TranspositionTable::new(1);
     let key: Key = 0xAAAABBBBCCCCDDDD;
 
     // Store shallow entry
@@ -277,7 +277,7 @@ fn test_deeper_entry_replaces_shallower() {
 
 #[test]
 fn test_exact_bound_always_replaces() {
-    let mut tt = TranspositionTable::new(1);
+    let tt = TranspositionTable::new(1);
     let key: Key = 0xAAAABBBBCCCCDDDD;
 
     // Store deep entry

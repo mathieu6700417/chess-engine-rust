@@ -2,6 +2,7 @@
 // See docs/03_recherche.md
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Instant;
 
 use crate::evaluate;
@@ -203,12 +204,20 @@ fn stat_score(
 // SearchInfo — search state
 // ---------------------------------------------------------------------------
 
+/// Result returned by each search thread for voting.
+pub struct ThreadResult {
+    pub best_move: Move,
+    pub score: Value,
+    pub completed_depth: i32,
+    pub pv: Vec<Move>,
+}
+
 pub struct SearchInfo {
     pub nodes: u64,
     pub start_time: Instant,
     pub time_limit_ms: u64,
     pub depth_limit: i32,
-    pub stop: AtomicBool,
+    pub stop: Arc<AtomicBool>,
     pub sel_depth: i32,
     // Null move pruning minimum ply
     nmp_min_ply: i32,
@@ -229,12 +238,16 @@ pub struct SearchInfo {
 
 impl SearchInfo {
     pub fn new() -> Self {
+        Self::with_stop(Arc::new(AtomicBool::new(false)))
+    }
+
+    pub fn with_stop(stop: Arc<AtomicBool>) -> Self {
         SearchInfo {
             nodes: 0,
             start_time: Instant::now(),
             time_limit_ms: u64::MAX,
             depth_limit: MAX_SEARCH_PLY,
-            stop: AtomicBool::new(false),
+            stop,
             sel_depth: 0,
             nmp_min_ply: 0,
             optimism: [0; 2],
@@ -556,16 +569,19 @@ fn update_all_stats(
 pub fn iterative_deepening(
     pos: &mut Position,
     info: &mut SearchInfo,
-    tt: &mut TranspositionTable,
-) -> Move {
+    tt: &TranspositionTable,
+    thread_idx: usize,
+) -> ThreadResult {
     init_reductions();
-    tt.new_search();
+
+    let is_main = thread_idx == 0;
 
     let mut tables = SearchTables::new();
     let mut stack = [StackEntry::default(); STACK_SIZE];
 
     let mut best_move = Move::NONE;
     let mut best_score: Value = -VALUE_INFINITE;
+    let mut completed_depth: i32 = 0;
     let mut pv = Vec::new();
     let mut mean_score: Value = VALUE_ZERO;
     let mut failed_high_cnt: i32;
@@ -600,8 +616,8 @@ pub fn iterative_deepening(
                 Move::NONE,
             );
         } else {
-            // Aspiration window
-            let mut delta = 5 + (mean_score.abs() / 9968);
+            // Aspiration window with thread-based diversification
+            let mut delta = 5 + (thread_idx % 8) as i32 + (mean_score.abs() / 9968);
             let mut alpha = (mean_score - delta).max(-VALUE_INFINITE);
             let mut beta = (mean_score + delta).min(VALUE_INFINITE);
             failed_high_cnt = 0;
@@ -654,25 +670,30 @@ pub fn iterative_deepening(
         }
 
         best_score = score;
+        completed_depth = depth;
 
         // Track best move changes for time management
         if !cur_pv.is_empty() {
             let new_best = cur_pv[0];
-            if new_best != info.tm_best_move {
-                info.tm_iter_best_move_changes += 1.0;
-                info.tm_last_best_move_depth = depth;
-                info.tm_best_move = new_best;
-                info.tm_nodes_best_move = 0;
+            if is_main {
+                if new_best != info.tm_best_move {
+                    info.tm_iter_best_move_changes += 1.0;
+                    info.tm_last_best_move_depth = depth;
+                    info.tm_best_move = new_best;
+                    info.tm_nodes_best_move = 0;
+                }
+                info.tm_nodes_best_move = info.nodes;
             }
-            info.tm_nodes_best_move = info.nodes;
             best_move = new_best;
             pv = cur_pv;
         }
 
-        // Decay + accumulate best move changes (Stockfish-style)
-        info.tm_total_best_move_changes = info.tm_total_best_move_changes / 2.0
-            + info.tm_iter_best_move_changes;
-        info.tm_iter_best_move_changes = 0.0;
+        if is_main {
+            // Decay + accumulate best move changes (Stockfish-style)
+            info.tm_total_best_move_changes = info.tm_total_best_move_changes / 2.0
+                + info.tm_iter_best_move_changes;
+            info.tm_iter_best_move_changes = 0.0;
+        }
 
         prev_iter_score = if depth == 1 { best_score } else { mean_score };
 
@@ -685,62 +706,64 @@ pub fn iterative_deepening(
         // Age history between iterations
         tables.age();
 
-        // Print UCI info
-        let elapsed = info.elapsed_ms().max(1);
-        let nps = info.nodes * 1000 / elapsed;
-        let score_str = if best_score.abs() >= VALUE_MATE_IN_MAX_PLY {
-            let mate_dist = if best_score > 0 {
-                (VALUE_MATE - best_score + 1) / 2
+        // Only main thread prints UCI info and manages time
+        if is_main {
+            let elapsed = info.elapsed_ms().max(1);
+            let nps = info.nodes * 1000 / elapsed;
+            let score_str = if best_score.abs() >= VALUE_MATE_IN_MAX_PLY {
+                let mate_dist = if best_score > 0 {
+                    (VALUE_MATE - best_score + 1) / 2
+                } else {
+                    -(VALUE_MATE + best_score) / 2
+                };
+                format!("mate {}", mate_dist)
             } else {
-                -(VALUE_MATE + best_score) / 2
+                format!("cp {}", best_score)
             };
-            format!("mate {}", mate_dist)
-        } else {
-            format!("cp {}", best_score)
-        };
 
-        let pv_str: String = pv.iter()
-            .map(|m| move_to_uci(*m))
-            .collect::<Vec<_>>()
-            .join(" ");
+            let pv_str: String = pv.iter()
+                .map(|m| move_to_uci(*m))
+                .collect::<Vec<_>>()
+                .join(" ");
 
-        println!(
-            "info depth {} seldepth {} score {} nodes {} nps {} time {} pv {}",
-            depth, info.sel_depth, score_str, info.nodes, nps, elapsed, pv_str,
-        );
-        let _ = std::io::Write::flush(&mut std::io::stdout());
+            println!(
+                "info depth {} seldepth {} score {} nodes {} nps {} time {} pv {}",
+                depth, info.sel_depth, score_str, info.nodes, nps, elapsed, pv_str,
+            );
+            let _ = std::io::Write::flush(&mut std::io::stdout());
 
-        // Time management: decide whether to stop or continue
-        if info.use_tm {
-            let elapsed_i64 = elapsed as i64;
+            // Time management: decide whether to stop or continue
+            if info.use_tm {
+                let elapsed_i64 = elapsed as i64;
 
-            let prev_avg = if info.tm.best_previous_average_score != VALUE_INFINITE {
-                info.tm.best_previous_average_score
-            } else {
-                mean_score
-            };
-            let fe = timeman::falling_eval(prev_avg, best_score, prev_iter_score);
-            let tr = timeman::time_reduction_sigmoid(depth, info.tm_last_best_move_depth);
-            let inst = timeman::instability(info.tm_total_best_move_changes, 1.0);
-            let eff = timeman::effort(info.tm_nodes_best_move, info.nodes);
+                let prev_avg = if info.tm.best_previous_average_score != VALUE_INFINITE {
+                    info.tm.best_previous_average_score
+                } else {
+                    mean_score
+                };
+                let fe = timeman::falling_eval(prev_avg, best_score, prev_iter_score);
+                let tr = timeman::time_reduction_sigmoid(depth, info.tm_last_best_move_depth);
+                let inst = timeman::instability(info.tm_total_best_move_changes, 1.0);
+                let eff = timeman::effort(info.tm_nodes_best_move, info.nodes);
 
-            if info.tm.elapsed_should_stop(elapsed_i64, fe, tr, inst, eff) {
+                if info.tm.elapsed_should_stop(elapsed_i64, fe, tr, inst, eff) {
+                    info.set_stop();
+                    break;
+                }
+
+                if !info.tm.can_start_new_iteration(elapsed_i64, fe, tr, inst, eff) {
+                    info.set_stop();
+                    break;
+                }
+            } else if info.check_time() {
                 info.set_stop();
                 break;
             }
-
-            if !info.tm.can_start_new_iteration(elapsed_i64, fe, tr, inst, eff) {
-                info.set_stop();
-                break;
-            }
-        } else if info.check_time() {
-            info.set_stop();
-            break;
         }
     }
 
     // Update TimeManager state for next search (persists across moves)
-    if info.use_tm {
+    if is_main && info.use_tm {
         info.tm.best_previous_score = best_score;
         if info.tm.best_previous_average_score != VALUE_INFINITE {
             info.tm.best_previous_average_score =
@@ -750,7 +773,12 @@ pub fn iterative_deepening(
         }
     }
 
-    best_move
+    ThreadResult {
+        best_move,
+        score: best_score,
+        completed_depth,
+        pv,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -761,7 +789,7 @@ pub fn iterative_deepening(
 fn search(
     pos: &mut Position,
     info: &mut SearchInfo,
-    tt: &mut TranspositionTable,
+    tt: &TranspositionTable,
     tables: &mut SearchTables,
     stack: &mut [StackEntry],
     mut alpha: Value,
@@ -1510,7 +1538,7 @@ fn search(
 fn quiescence(
     pos: &mut Position,
     info: &mut SearchInfo,
-    tt: &mut TranspositionTable,
+    tt: &TranspositionTable,
     tables: &mut SearchTables,
     stack: &mut [StackEntry],
     mut alpha: Value,
@@ -1718,13 +1746,13 @@ mod tests {
 
     #[test]
     fn test_search_startpos() {
-        let (mut pos, mut tt) = setup();
+        let (mut pos, tt) = setup();
         let mut info = SearchInfo::new();
         info.depth_limit = 4;
         info.time_limit_ms = 5000;
 
-        let best = iterative_deepening(&mut pos, &mut info, &mut tt);
-        assert!(best != Move::NONE, "Search should return a move from starting position");
+        let result = iterative_deepening(&mut pos, &mut info, &tt, 0);
+        assert!(result.best_move != Move::NONE, "Search should return a move from starting position");
         assert!(info.nodes > 0, "Search should visit some nodes");
     }
 
@@ -1734,13 +1762,13 @@ mod tests {
         init_reductions();
         let mut pos = Position::new();
         pos.set_fen("8/8/8/8/8/5k2/8/4K2R w - - 0 1");
-        let mut tt = TranspositionTable::new(16);
+        let tt = TranspositionTable::new(16);
         let mut info = SearchInfo::new();
         info.depth_limit = 3;
         info.time_limit_ms = 5000;
 
-        let best = iterative_deepening(&mut pos, &mut info, &mut tt);
-        assert!(best != Move::NONE, "Search should find a move");
+        let result = iterative_deepening(&mut pos, &mut info, &tt, 0);
+        assert!(result.best_move != Move::NONE, "Search should find a move");
     }
 
     #[test]
@@ -1749,13 +1777,13 @@ mod tests {
         init_reductions();
         let mut pos = Position::new();
         pos.set_fen("6k1/5ppp/8/8/8/8/8/4R1K1 w - - 0 1");
-        let mut tt = TranspositionTable::new(16);
+        let tt = TranspositionTable::new(16);
         let mut info = SearchInfo::new();
         info.depth_limit = 4;
         info.time_limit_ms = 5000;
 
-        let best = iterative_deepening(&mut pos, &mut info, &mut tt);
-        let uci = move_to_uci(best);
+        let result = iterative_deepening(&mut pos, &mut info, &tt, 0);
+        let uci = move_to_uci(result.best_move);
         assert_eq!(uci, "e1e8", "Should find Re8#");
     }
 

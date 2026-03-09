@@ -12,3 +12,4 @@ pub mod threads;
 pub mod syzygy;
 pub mod uci;
 pub mod evaluate;
+pub mod book;

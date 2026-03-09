@@ -1,9 +1,14 @@
 use std::io::{self, BufRead, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread;
 
 use chess_engine::bitboard;
+use chess_engine::book::PolyglotBook;
 use chess_engine::movegen;
 use chess_engine::position::Position;
-use chess_engine::search::{self, SearchInfo};
+use chess_engine::search::{self, SearchInfo, ThreadResult};
+use chess_engine::threads;
 use chess_engine::tt::TranspositionTable;
 use chess_engine::types::*;
 use chess_engine::uci::{self, move_to_uci, STARTPOS_FEN};
@@ -54,44 +59,169 @@ fn position_command(pos: &mut Position, tokens: &[&str]) {
     }
 }
 
-fn go_command(pos: &mut Position, tokens: &[&str], tt: &mut TranspositionTable) {
-    let params = uci::parse_go(tokens);
-    let mut info = SearchInfo::new();
+struct Engine {
+    pos: Position,
+    tt: Arc<TranspositionTable>,
+    num_threads: usize,
+    stop: Arc<AtomicBool>,
+    search_handle: Option<thread::JoinHandle<()>>,
+    book: Option<PolyglotBook>,
+    use_book: bool,
+}
 
-    // Set depth limit
-    if let Some(d) = params.depth {
-        info.depth_limit = d;
-    }
+impl Engine {
+    fn new() -> Self {
+        let mut pos = Position::new();
+        pos.set_fen(STARTPOS_FEN);
 
-    // Set time limit
-    if let Some(mt) = params.movetime {
-        info.time_limit_ms = mt as u64;
-    } else if !params.infinite {
-        let (time, inc) = match pos.side_to_move {
-            Color::White => (params.wtime, params.winc),
-            Color::Black => (params.btime, params.binc),
+        // Try to load default opening book
+        let book = match PolyglotBook::open("gm2001.bin") {
+            Ok(b) => {
+                eprintln!("info string Loaded default book gm2001.bin ({} entries)", b.entry_count());
+                Some(b)
+            }
+            Err(_) => None,
         };
 
-        if let Some(time_ms) = time {
-            let inc_ms = inc.unwrap_or(0);
-            let ply = pos.game_ply;
-            info.init_time_manager(time_ms, inc_ms, params.movestogo, ply, params.ponder);
+        Engine {
+            pos,
+            tt: Arc::new(TranspositionTable::new(16)),
+            num_threads: 1,
+            stop: Arc::new(AtomicBool::new(false)),
+            search_handle: None,
+            book,
+            use_book: true,
         }
     }
 
-    let best_move = search::iterative_deepening(pos, &mut info, tt);
-    println!("bestmove {}", move_to_uci(best_move));
-    let _ = io::stdout().flush();
+    fn wait_for_search(&mut self) {
+        if let Some(handle) = self.search_handle.take() {
+            let _ = handle.join();
+        }
+    }
+
+    fn go(&mut self, tokens: &[&str]) {
+        // Wait for any previous search to finish
+        self.wait_for_search();
+
+        let params = uci::parse_go(tokens);
+
+        // Try opening book first (not for infinite/depth/movetime analysis)
+        if self.use_book && params.depth.is_none() && params.movetime.is_none() && !params.infinite {
+            if let Some(ref book) = self.book {
+                if let Some(book_move) = book.probe(&self.pos) {
+                    println!("bestmove {}", move_to_uci(book_move));
+                    let _ = io::stdout().flush();
+                    return;
+                }
+            }
+        }
+
+        // Reset stop flag
+        self.stop.store(false, Ordering::SeqCst);
+
+        let stop = Arc::clone(&self.stop);
+        let tt = Arc::clone(&self.tt);
+        let pos = self.pos.clone();
+        let num_threads = self.num_threads;
+
+        // Prepare time management params for main thread
+        let depth_limit = params.depth;
+        let movetime = params.movetime;
+        let infinite = params.infinite;
+        let wtime = params.wtime;
+        let btime = params.btime;
+        let winc = params.winc;
+        let binc = params.binc;
+        let movestogo = params.movestogo;
+        let ponder = params.ponder;
+        let side_to_move = pos.side_to_move;
+        let game_ply = pos.game_ply;
+
+        tt.new_search();
+
+        self.search_handle = Some(thread::spawn(move || {
+            let mut worker_handles: Vec<thread::JoinHandle<ThreadResult>> = Vec::new();
+
+            // Spawn worker threads (1..num_threads)
+            for idx in 1..num_threads {
+                let stop_w = Arc::clone(&stop);
+                let tt_w = Arc::clone(&tt);
+                let mut pos_w = pos.clone();
+
+                let dl = depth_limit;
+
+                worker_handles.push(thread::spawn(move || {
+                    let mut info = SearchInfo::with_stop(stop_w);
+                    if let Some(d) = dl {
+                        info.depth_limit = d;
+                    }
+                    // Workers don't manage time; they run until stopped
+                    search::iterative_deepening(&mut pos_w, &mut info, &tt_w, idx)
+                }));
+            }
+
+            // Thread 0 (main search thread) runs here
+            let mut info = SearchInfo::with_stop(Arc::clone(&stop));
+
+            if let Some(d) = depth_limit {
+                info.depth_limit = d;
+            }
+
+            if let Some(mt) = movetime {
+                info.time_limit_ms = mt as u64;
+            } else if !infinite {
+                let (time, inc) = match side_to_move {
+                    Color::White => (wtime, winc),
+                    Color::Black => (btime, binc),
+                };
+
+                if let Some(time_ms) = time {
+                    let inc_ms = inc.unwrap_or(0);
+                    info.init_time_manager(time_ms, inc_ms, movestogo, game_ply, ponder);
+                }
+            }
+
+            let mut main_pos = pos;
+            let main_result = search::iterative_deepening(&mut main_pos, &mut info, &tt, 0);
+
+            // Signal workers to stop
+            stop.store(true, Ordering::SeqCst);
+
+            // Collect worker results
+            let mut all_results: Vec<ThreadResult> = Vec::with_capacity(num_threads);
+            all_results.push(main_result);
+
+            for handle in worker_handles {
+                if let Ok(result) = handle.join() {
+                    all_results.push(result);
+                }
+            }
+
+            // Vote for best move
+            let best_idx = if all_results.len() > 1 {
+                threads::get_best_thread(&all_results)
+            } else {
+                0
+            };
+
+            let best_move = all_results[best_idx].best_move;
+            println!("bestmove {}", move_to_uci(best_move));
+            let _ = io::stdout().flush();
+        }));
+    }
+
+    fn stop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        self.wait_for_search();
+    }
 }
 
 fn main() {
     // Initialize bitboard tables
     bitboard::init();
 
-    let mut pos = Position::new();
-    pos.set_fen(STARTPOS_FEN);
-
-    let mut tt = TranspositionTable::new(16); // 16 MB default
+    let mut engine = Engine::new();
 
     let stdin = io::stdin();
     for line in stdin.lock().lines() {
@@ -116,31 +246,35 @@ fn main() {
                 println!("id author Chess Engine Project");
                 println!();
                 println!("option name Hash type spin default 16 min 1 max 4096");
-                println!("option name Threads type spin default 1 min 1 max 1");
+                println!("option name Threads type spin default 1 min 1 max 1024");
+                println!("option name OwnBook type check default true");
+                println!("option name BookFile type string default gm2001.bin");
                 println!("uciok");
                 let _ = io::stdout().flush();
             }
 
             "isready" => {
+                engine.wait_for_search();
                 println!("readyok");
                 let _ = io::stdout().flush();
             }
 
             "ucinewgame" => {
-                tt.clear();
-                pos.set_fen(STARTPOS_FEN);
+                engine.wait_for_search();
+                engine.tt.clear();
+                engine.pos.set_fen(STARTPOS_FEN);
             }
 
             "position" => {
-                position_command(&mut pos, &tokens[1..]);
+                position_command(&mut engine.pos, &tokens[1..]);
             }
 
             "go" => {
-                go_command(&mut pos, &tokens[1..], &mut tt);
+                engine.go(&tokens[1..]);
             }
 
             "stop" => {
-                // In single-threaded mode, stop is handled inline
+                engine.stop();
             }
 
             "setoption" => {
@@ -154,8 +288,28 @@ fn main() {
 
                     match name.as_str() {
                         "hash" => {
+                            engine.wait_for_search();
                             if let Ok(mb) = value.parse::<usize>() {
-                                tt = TranspositionTable::new(mb.max(1).min(4096));
+                                engine.tt = Arc::new(TranspositionTable::new(mb.max(1).min(4096)));
+                            }
+                        }
+                        "threads" => {
+                            if let Ok(n) = value.parse::<usize>() {
+                                engine.num_threads = n.max(1).min(1024);
+                            }
+                        }
+                        "ownbook" => {
+                            engine.use_book = value.to_lowercase() == "true";
+                        }
+                        "bookfile" => {
+                            match PolyglotBook::open(&value) {
+                                Ok(book) => {
+                                    eprintln!("info string Loaded book {} ({} entries)", value, book.entry_count());
+                                    engine.book = Some(book);
+                                }
+                                Err(e) => {
+                                    eprintln!("info string Failed to load book {}: {}", value, e);
+                                }
                             }
                         }
                         _ => {}
@@ -165,10 +319,11 @@ fn main() {
 
             "d" => {
                 // Debug: display board
-                print_board(&pos);
+                print_board(&engine.pos);
             }
 
             "quit" => {
+                engine.stop();
                 break;
             }
 

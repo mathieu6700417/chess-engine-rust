@@ -1,6 +1,9 @@
 // Transposition table
 // See docs/05_table_de_transposition.md
 
+use std::cell::UnsafeCell;
+use std::sync::atomic::{AtomicU8, Ordering};
+
 use crate::types::*;
 
 pub const CLUSTER_SIZE: usize = 3;
@@ -94,24 +97,40 @@ impl Default for TTCluster {
 }
 
 pub struct TranspositionTable {
-    pub clusters: Vec<TTCluster>,
+    clusters: Vec<UnsafeCell<TTCluster>>,
     pub cluster_count: usize,
-    pub generation: u8,
+    generation: AtomicU8,
 }
+
+// SAFETY: TT is designed for lock-free concurrent access with benign data races,
+// following the Stockfish approach. Multiple threads may read/write the same cluster
+// concurrently; torn reads/writes are acceptable as the search validates entries
+// via key verification and bound checking.
+unsafe impl Sync for TranspositionTable {}
+unsafe impl Send for TranspositionTable {}
 
 impl TranspositionTable {
     pub fn new(mb: usize) -> Self {
         let cluster_count = (mb * 1024 * 1024) / std::mem::size_of::<TTCluster>();
         let cluster_count = cluster_count.max(1);
+        let mut clusters = Vec::with_capacity(cluster_count);
+        for _ in 0..cluster_count {
+            clusters.push(UnsafeCell::new(TTCluster::default()));
+        }
         TranspositionTable {
-            clusters: vec![TTCluster::default(); cluster_count],
+            clusters,
             cluster_count,
-            generation: 0,
+            generation: AtomicU8::new(0),
         }
     }
 
-    pub fn new_search(&mut self) {
-        self.generation = self.generation.wrapping_add(GENERATION_DELTA);
+    pub fn new_search(&self) {
+        let old = self.generation.load(Ordering::Relaxed);
+        self.generation.store(old.wrapping_add(GENERATION_DELTA), Ordering::Relaxed);
+    }
+
+    pub fn generation(&self) -> u8 {
+        self.generation.load(Ordering::Relaxed)
     }
 
     fn cluster_index(&self, key: Key) -> usize {
@@ -121,7 +140,9 @@ impl TranspositionTable {
     pub fn probe(&self, key: Key) -> (bool, Option<TTEntry>) {
         let idx = self.cluster_index(key);
         let key16 = key as u16;
-        let cluster = &self.clusters[idx];
+        // SAFETY: Benign data races - reads may see partially written data,
+        // but the search handles this safely via key verification.
+        let cluster = unsafe { &*self.clusters[idx].get() };
 
         for entry in &cluster.entries {
             if entry.key16 == key16 {
@@ -132,11 +153,14 @@ impl TranspositionTable {
         (false, None)
     }
 
-    pub fn store(&mut self, key: Key, value: Value, pv: bool, bound: Bound, depth: Depth, m: Move, eval: Value) {
+    /// Store an entry in the TT. Takes `&self` for concurrent access.
+    pub fn store(&self, key: Key, value: Value, pv: bool, bound: Bound, depth: Depth, m: Move, eval: Value) {
         let idx = self.cluster_index(key);
         let key16 = key as u16;
-        let gen = self.generation;
-        let cluster = &mut self.clusters[idx];
+        let gen = self.generation();
+
+        // SAFETY: Benign data races - multiple threads may write to the same cluster.
+        let cluster = unsafe { &mut *self.clusters[idx].get() };
 
         // Find matching entry or weakest entry
         let mut replace_idx = 0;
@@ -158,11 +182,14 @@ impl TranspositionTable {
     }
 
     pub fn hashfull(&self) -> i32 {
+        let gen = self.generation();
         let mut count = 0;
         let sample = self.cluster_count.min(1000);
         for i in 0..sample {
-            for entry in &self.clusters[i].entries {
-                if entry.depth8 != 0 && relative_age(self.generation, entry.gen_bound8) == 0 {
+            // SAFETY: Benign data races on read.
+            let cluster = unsafe { &*self.clusters[i].get() };
+            for entry in &cluster.entries {
+                if entry.depth8 != 0 && relative_age(gen, entry.gen_bound8) == 0 {
                     count += 1;
                 }
             }
@@ -170,10 +197,14 @@ impl TranspositionTable {
         count * 1000 / (sample as i32 * CLUSTER_SIZE as i32)
     }
 
-    pub fn clear(&mut self) {
-        for cluster in &mut self.clusters {
-            *cluster = TTCluster::default();
+    /// Clear the TT. Only call when no search is active.
+    pub fn clear(&self) {
+        for cell in &self.clusters {
+            // SAFETY: Only called when no search threads are running.
+            unsafe {
+                *cell.get() = TTCluster::default();
+            }
         }
-        self.generation = 0;
+        self.generation.store(0, Ordering::Relaxed);
     }
 }

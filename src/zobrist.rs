@@ -3,6 +3,7 @@
 
 use crate::types::*;
 
+#[derive(Clone)]
 pub struct Zobrist {
     pub psq: [[Key; 64]; 16],
     pub enpassant: [Key; 8],

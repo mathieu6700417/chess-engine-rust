@@ -1,3 +1,4 @@
+use chess_engine::search::ThreadResult;
 use chess_engine::threads::*;
 use chess_engine::types::*;
 
@@ -5,14 +6,22 @@ use chess_engine::types::*;
 // Vote-based best thread selection
 // ============================================================================
 
+fn vote(best_move: Move, score: Value, completed_depth: i32) -> ThreadResult {
+    ThreadResult {
+        best_move,
+        score,
+        completed_depth,
+        pv: vec![best_move],
+    }
+}
+
 #[test]
 fn test_single_thread() {
-    let threads = vec![ThreadVote {
-        best_move: Move::new(Square::E2, Square::E4),
-        score: 50,
-        completed_depth: 10,
-        pv_length: 5,
-    }];
+    let threads = vec![vote(
+        Move::new(Square::E2, Square::E4),
+        50,
+        10,
+    )];
     assert_eq!(get_best_thread(&threads), 0);
 }
 
@@ -20,8 +29,8 @@ fn test_single_thread() {
 fn test_two_threads_same_move() {
     let m = Move::new(Square::E2, Square::E4);
     let threads = vec![
-        ThreadVote { best_move: m, score: 50, completed_depth: 10, pv_length: 5 },
-        ThreadVote { best_move: m, score: 60, completed_depth: 12, pv_length: 6 },
+        vote(m, 50, 10),
+        vote(m, 60, 12),
     ];
     let best = get_best_thread(&threads);
     assert_eq!(threads[best].best_move, m);
@@ -32,9 +41,9 @@ fn test_higher_vote_wins() {
     let m1 = Move::new(Square::E2, Square::E4);
     let m2 = Move::new(Square::D2, Square::D4);
     let threads = vec![
-        ThreadVote { best_move: m1, score: 100, completed_depth: 10, pv_length: 5 },
-        ThreadVote { best_move: m1, score: 90, completed_depth: 10, pv_length: 5 },
-        ThreadVote { best_move: m2, score: 80, completed_depth: 10, pv_length: 5 },
+        vote(m1, 100, 10),
+        vote(m1, 90, 10),
+        vote(m2, 80, 10),
     ];
     let best = get_best_thread(&threads);
     // m1 has 2 votes, m2 has 1 -> m1 should win
@@ -46,8 +55,8 @@ fn test_deeper_thread_more_weight() {
     let m1 = Move::new(Square::E2, Square::E4);
     let m2 = Move::new(Square::D2, Square::D4);
     let threads = vec![
-        ThreadVote { best_move: m1, score: 50, completed_depth: 5, pv_length: 5 },
-        ThreadVote { best_move: m2, score: 50, completed_depth: 20, pv_length: 5 },
+        vote(m1, 50, 5),
+        vote(m2, 50, 20),
     ];
     let best = get_best_thread(&threads);
     // Same score but m2 searched much deeper -> m2 should win
@@ -59,8 +68,8 @@ fn test_mate_found_wins() {
     let m1 = Move::new(Square::E2, Square::E4);
     let m2 = Move::new(Square::D7, Square::D1);
     let threads = vec![
-        ThreadVote { best_move: m1, score: 100, completed_depth: 20, pv_length: 10 },
-        ThreadVote { best_move: m2, score: VALUE_MATE_IN_MAX_PLY + 1, completed_depth: 10, pv_length: 5 },
+        vote(m1, 100, 20),
+        vote(m2, VALUE_MATE_IN_MAX_PLY + 1, 10),
     ];
     let best = get_best_thread(&threads);
     assert_eq!(threads[best].best_move, m2);
@@ -71,8 +80,8 @@ fn test_shorter_mate_wins() {
     let m1 = Move::new(Square::E2, Square::E4);
     let m2 = Move::new(Square::D2, Square::D4);
     let threads = vec![
-        ThreadVote { best_move: m1, score: VALUE_MATE - 5, completed_depth: 10, pv_length: 5 },
-        ThreadVote { best_move: m2, score: VALUE_MATE - 3, completed_depth: 10, pv_length: 5 },
+        vote(m1, VALUE_MATE - 5, 10),
+        vote(m2, VALUE_MATE - 3, 10),
     ];
     let best = get_best_thread(&threads);
     // Shorter mate (higher score) wins
@@ -83,9 +92,7 @@ fn test_shorter_mate_wins() {
 fn test_score_minimum_offset() {
     // Even the thread with min score contributes positively due to +14 offset
     let m1 = Move::new(Square::E2, Square::E4);
-    let threads = vec![
-        ThreadVote { best_move: m1, score: -100, completed_depth: 10, pv_length: 5 },
-    ];
+    let threads = vec![vote(m1, -100, 10)];
     let best = get_best_thread(&threads);
     // Weight = (-100 - (-100) + 14) * 10 = 14 * 10 = 140 > 0
     assert_eq!(best, 0);
@@ -104,7 +111,7 @@ fn test_vote_weight_formula() {
 
 #[test]
 fn test_empty_threads() {
-    let threads: Vec<ThreadVote> = vec![];
+    let threads: Vec<ThreadResult> = vec![];
     assert_eq!(get_best_thread(&threads), 0);
 }
 

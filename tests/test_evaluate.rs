@@ -253,7 +253,7 @@ fn test_king_attack_weights() {
 fn test_safe_check_values() {
     // SafeCheck[type][simple/multiple]
     let safe_check_knight = (792, 1283);
-    let safe_check_bishop = (645, 967);
+    let _safe_check_bishop = (645, 967);
     let safe_check_rook = (1084, 1897);
     let safe_check_queen = (772, 1119);
 

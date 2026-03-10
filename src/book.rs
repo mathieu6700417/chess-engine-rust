@@ -423,13 +423,13 @@ impl PolyglotBook {
 
         // Collect all entries with matching key
         let mut candidates: Vec<&BookEntry> = Vec::new();
-        let mut total_weight: u32 = 0;
+        let mut _total_weight: u32 = 0;
 
         for entry in &self.entries[start..] {
             if entry.key != key {
                 break;
             }
-            total_weight += entry.weight as u32;
+            _total_weight += entry.weight as u32;
             candidates.push(entry);
         }
 

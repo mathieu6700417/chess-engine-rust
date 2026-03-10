@@ -1,7 +1,6 @@
 // Move generation
 // See docs/02_generation_de_coups.md
 
-use crate::bitboard;
 use crate::bitboard::*;
 use crate::position::Position;
 use crate::types::*;
@@ -553,6 +552,7 @@ fn is_legal(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bitboard;
 
     fn init_and_pos(fen: &str) -> Position {
         bitboard::init();

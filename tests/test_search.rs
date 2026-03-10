@@ -177,7 +177,7 @@ fn test_null_move_condition_margin() {
     // eval >= beta - 17 * depth - 50 * improving + 359
     let depth = 6;
     let improving = true;
-    let margin = 17 * depth + 50 * improving as i32 - 359;
+    let _margin = 17 * depth + 50 * improving as i32 - 359;
     let beta = 100;
     let eval_needed = beta - 17 * depth - 50 * improving as i32 + 359;
     assert_eq!(eval_needed, 100 - 102 - 50 + 359);
@@ -192,7 +192,7 @@ fn test_null_move_condition_margin() {
 fn test_futility_move_count() {
     // moveCount >= (3 + depth^2) / (2 - improving)
     let depth = 4;
-    let improving = true;
+    let _improving = true;
     let threshold_improving = (3 + depth * depth) / (2 - 1);
     assert_eq!(threshold_improving, 19);
 

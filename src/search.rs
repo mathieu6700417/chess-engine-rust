@@ -633,7 +633,7 @@ pub fn iterative_deepening(
                     break;
                 }
 
-                let search_depth = (depth - failed_high_cnt).max(1);
+                let search_depth = (depth - failed_high_cnt / 6).max(1);
 
                 cur_pv.clear();
                 info.root_delta = beta - alpha;
@@ -802,7 +802,7 @@ fn search(
     excluded_move: Move,
 ) -> Value {
     if depth <= 0 {
-        return quiescence(pos, info, tt, tables, stack, alpha, beta, ply);
+        return quiescence(pos, info, tt, tables, stack, alpha, beta, ply, 0);
     }
 
     info.nodes += 1;
@@ -951,7 +951,7 @@ fn search(
         && depth <= 3
         && eval < alpha - 507 - 312 * depth * depth
     {
-        return quiescence(pos, info, tt, tables, stack, alpha, beta, ply);
+        return quiescence(pos, info, tt, tables, stack, alpha, beta, ply, 0);
     }
 
     // -----------------------------------------------------------------------
@@ -1081,7 +1081,7 @@ fn search(
                 let mut pc_score = -quiescence(
                     pos, info, tt, tables, stack,
                     -prob_cut_beta, -prob_cut_beta + 1,
-                    ply + 1,
+                    ply + 1, -1,
                 );
 
                 if pc_score >= prob_cut_beta && prob_cut_depth > 0 {
@@ -1181,6 +1181,8 @@ fn search(
         let moved_piece = pos.piece_on(m.from_sq());
         let new_depth = depth - 1;
         let mut extension = 0i32;
+
+
 
         // -------------------------------------------------------------------
         // Singular extension
@@ -1544,6 +1546,7 @@ fn quiescence(
     mut alpha: Value,
     beta: Value,
     ply: i32,
+    qs_depth: i32, // 0 = try captures+checks, <0 = captures only
 ) -> Value {
     info.nodes += 1;
     if info.nodes % NODE_CHECK_INTERVAL == 0 {
@@ -1660,9 +1663,6 @@ fn quiescence(
         let is_cap = is_capture(pos, m);
 
         if !in_check && !is_mate_score(futility_base) && m.move_type() != MoveType::Promotion {
-            if move_count > 2 {
-                continue;
-            }
             let captured_pt = pos.piece_on(m.to_sq()).piece_type();
             let futility_value = futility_base + PIECE_VALUE_MG[captured_pt as usize];
             if futility_value <= alpha {
@@ -1687,7 +1687,7 @@ fn quiescence(
         }
 
         pos.do_move(m);
-        let score = -quiescence(pos, info, tt, tables, stack, -beta, -alpha, ply + 1);
+        let score = -quiescence(pos, info, tt, tables, stack, -beta, -alpha, ply + 1, qs_depth - 1);
         pos.undo_move(m);
 
         if info.should_stop() {
@@ -1703,6 +1703,50 @@ fn quiescence(
 
                 if score >= beta {
                     break;
+                }
+            }
+        }
+    }
+
+    // Quiet checks at first ply of qsearch (like Stockfish's DEPTH_QS_CHECKS)
+    if !in_check && qs_depth >= 0 && best_value < beta {
+        let mut check_moves = Vec::new();
+        crate::movegen::generate_moves(pos, GenType::Quiets, &mut check_moves);
+        for em in &check_moves {
+            let m = em.mv;
+            if !pos.gives_check(m) {
+                continue;
+            }
+            if !pos.pseudo_legal(m) || !pos.is_legal(m) {
+                continue;
+            }
+            // Note: no SEE pruning here — quiet checks that are checkmate
+            // would be incorrectly pruned since SEE doesn't account for mate.
+
+            move_count += 1;
+
+            if ss < stack.len() {
+                stack[ss].current_move = m;
+                stack[ss].moved_piece = pos.piece_on(m.from_sq());
+                stack[ss].to_sq = m.to_sq();
+            }
+
+            pos.do_move(m);
+            let score = -quiescence(pos, info, tt, tables, stack, -beta, -alpha, ply + 1, qs_depth - 1);
+            pos.undo_move(m);
+
+            if info.should_stop() {
+                return VALUE_ZERO;
+            }
+
+            if score > best_value {
+                best_value = score;
+                if score > alpha {
+                    best_move = m;
+                    alpha = score;
+                    if score >= beta {
+                        break;
+                    }
                 }
             }
         }

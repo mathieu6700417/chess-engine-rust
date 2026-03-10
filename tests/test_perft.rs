@@ -22,9 +22,6 @@ fn perft(pos: &mut Position, depth: i32) -> u64 {
     nodes
 }
 
-fn sq_str(sq: Square) -> String {
-    format!("{}{}", (b'a' + sq.file()) as char, (b'1' + sq.rank()) as char)
-}
 
 #[test]
 fn test_perft_depth3() {
@@ -141,7 +138,6 @@ fn test_bishop_f8_attacks() {
     bitboard::init();
     // After 1.e4 e5 2.Nf3, board:
     // rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R
-    let pos = Position::new();
     // Occupied squares
     let mut pos2 = Position::new();
     pos2.set_fen("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2");

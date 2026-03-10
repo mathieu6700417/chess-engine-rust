@@ -557,6 +557,17 @@ impl Position {
                 if target_pc.piece_type() != PieceType::Rook || target_pc.color() != us {
                     return false;
                 }
+                // Verify castling rights exist for this side
+                let kingside = to > from;
+                let right = match (us, kingside) {
+                    (Color::White, true) => CastlingRights::WHITE_OO,
+                    (Color::White, false) => CastlingRights::WHITE_OOO,
+                    (Color::Black, true) => CastlingRights::BLACK_OO,
+                    (_, false) => CastlingRights::BLACK_OOO,
+                };
+                if !self.state().castling_rights.has(right) {
+                    return false;
+                }
                 true
             }
             MoveType::EnPassant => {

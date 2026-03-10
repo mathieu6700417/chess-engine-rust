@@ -6,12 +6,13 @@ use std::thread;
 use chess_engine::bitboard;
 use chess_engine::book::PolyglotBook;
 use chess_engine::movegen;
-use chess_engine::position::Position;
+use chess_engine::position::{self, Position};
 use chess_engine::search::{self, SearchInfo, ThreadResult};
 use chess_engine::threads;
 use chess_engine::tt::TranspositionTable;
 use chess_engine::types::*;
 use chess_engine::uci::{self, move_to_uci, STARTPOS_FEN};
+use chess_engine::zobrist::Zobrist;
 
 fn find_move(pos: &Position, uci_str: &str) -> Option<Move> {
     let mut moves = Vec::new();
@@ -220,6 +221,10 @@ impl Engine {
 fn main() {
     // Initialize bitboard tables
     bitboard::init();
+
+    // Initialize castling masks and cuckoo tables for repetition detection
+    let z = Zobrist::new();
+    position::init_position(&z);
 
     let mut engine = Engine::new();
 

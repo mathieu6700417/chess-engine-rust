@@ -94,8 +94,14 @@ def run_match(sf_elo, num_games):
         marker = {1.0: "+", 0.5: "=", 0.0: "-"}[r]
         print(f"  Game {i+1}/{num_games} ({side}): {marker}  [{score:.1f}/{i+1}]", flush=True)
 
-    engine.quit()
-    stockfish.quit()
+    try:
+        engine.quit()
+    except Exception:
+        pass
+    try:
+        stockfish.quit()
+    except Exception:
+        pass
 
     wins = results.count(1.0)
     draws = results.count(0.5)
@@ -126,7 +132,7 @@ def main():
 
     # Test against Stockfish at various Elo levels
     # SF Elo range: 1320 - 3190
-    levels = [1350, 1500, 1700, 1900, 2000, 2200, 2500]
+    levels = [2200, 2400, 2600, 2800, 3000]
 
     all_results = []
 

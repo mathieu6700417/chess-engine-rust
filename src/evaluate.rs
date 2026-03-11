@@ -2406,7 +2406,15 @@ pub fn evaluate_debug(pos: &crate::position::Position) -> String {
     let psq = psq_score(pos);
     let imb = imbalance_total(pos);
     let pawn_info = evaluate_pawns(pos);
-    let _phase = compute_phase(npm_w, npm_b);
+    let phase = compute_phase(npm_w, npm_b);
+
+    let mut score = psq + imb + pawn_info.score;
+
+    // Check lazy threshold 1
+    let avg1 = (mg_value(score) as i32 + eg_value(score) as i32) / 2;
+    let lazy_t1 = LAZY_THRESHOLD_1 + (npm_w + npm_b) / 64;
+    let lazy1_hit = avg1.abs() > lazy_t1;
+
     let mut ei = init_eval_info(pos, &pawn_info);
     let pieces = evaluate_pieces(pos, &mut ei, &pawn_info);
     let mob = ei.mobility[Color::White as usize] - ei.mobility[Color::Black as usize];
@@ -2414,8 +2422,39 @@ pub fn evaluate_debug(pos: &crate::position::Position) -> String {
     let king_b = evaluate_king(pos, &ei, &pawn_info, Color::Black);
     let passed_w = evaluate_passed_pawns(pos, &ei, &pawn_info, Color::White);
     let passed_b = evaluate_passed_pawns(pos, &ei, &pawn_info, Color::Black);
+
+    if !lazy1_hit {
+        score += pieces + mob + king_w - king_b + passed_w - passed_b;
+    }
+
+    // Check lazy threshold 2
+    let avg2 = (mg_value(score) as i32 + eg_value(score) as i32) / 2;
+    let lazy_t2 = LAZY_THRESHOLD_2 + (npm_w + npm_b) / 64;
+
+    let mut threats = make_score_const(0, 0);
+    let mut space = make_score_const(0, 0);
+    if !lazy1_hit && avg2.abs() <= lazy_t2 {
+        let tw = evaluate_threats(pos, &ei, &pawn_info, Color::White);
+        let tb = evaluate_threats(pos, &ei, &pawn_info, Color::Black);
+        threats = tw - tb;
+        score += threats;
+        if npm_w + npm_b >= SPACE_THRESHOLD {
+            let sw = evaluate_space(pos, &ei, &pawn_info, Color::White);
+            let sb = evaluate_space(pos, &ei, &pawn_info, Color::Black);
+            space = sw - sb;
+            score += space;
+        }
+    }
+
+    let v = winnable(pos, &pawn_info, score, phase);
+    let v_granular = (v / 16) * 16;
+    let v_tempo = if pos.side_to_move == Color::White { v_granular } else { -v_granular } + TEMPO;
+    let v_final = v_tempo * (100 - pos.state().rule50) / 100;
+
     format!(
-        "psq=({},{}) imb=({},{}) pawns=({},{}) pieces=({},{}) mob=({},{}) kingW=({},{}) kingB=({},{}) passed=({},{})",
+        "psq=({},{}) imb=({},{}) pawns=({},{}) pieces=({},{}) mob=({},{}) \
+         kingW=({},{}) kingB=({},{}) passed=({},{}) threats=({},{}) space=({},{}) \
+         phase={} lazy1={} winnable={} tempo={} final={}",
         mg_value(psq), eg_value(psq),
         mg_value(imb), eg_value(imb),
         mg_value(pawn_info.score), eg_value(pawn_info.score),
@@ -2424,6 +2463,9 @@ pub fn evaluate_debug(pos: &crate::position::Position) -> String {
         mg_value(king_w), eg_value(king_w),
         mg_value(king_b), eg_value(king_b),
         mg_value(passed_w) - mg_value(passed_b), eg_value(passed_w) - eg_value(passed_b),
+        mg_value(threats), eg_value(threats),
+        mg_value(space), eg_value(space),
+        phase, lazy1_hit, v, v_tempo, v_final,
     )
 }
 

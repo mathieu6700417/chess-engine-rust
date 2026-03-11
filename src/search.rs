@@ -617,7 +617,7 @@ pub fn iterative_deepening(
             );
         } else {
             // Aspiration window with thread-based diversification
-            let mut delta = 5 + (thread_idx % 8) as i32 + (mean_score.abs() / 9968);
+            let mut delta = 9 + (thread_idx % 8) as i32 + (mean_score.abs() / 14847);
             let mut alpha = (mean_score - delta).max(-VALUE_INFINITE);
             let mut beta = (mean_score + delta).min(VALUE_INFINITE);
             failed_high_cnt = 0;
@@ -651,11 +651,11 @@ pub fn iterative_deepening(
                 }
 
                 if score <= alpha {
+                    beta = (alpha + beta) / 2;
                     alpha = (score - delta).max(-VALUE_INFINITE);
                     failed_high_cnt = 0;
                     delta += delta / 3;
                 } else if score >= beta {
-                    alpha = (beta - delta).max(alpha);
                     beta = (score + delta).min(VALUE_INFINITE);
                     failed_high_cnt += 1;
                     delta += delta / 3;
@@ -1227,6 +1227,13 @@ fn search(
         }
 
         // -------------------------------------------------------------------
+        // Check extension (only for captures that give check)
+        // -------------------------------------------------------------------
+        if gives_ck && is_cap && pos.see_ge(m, 0) {
+            extension = extension.max(1);
+        }
+
+        // -------------------------------------------------------------------
         // Pruning in move loop
         // -------------------------------------------------------------------
         if !root_node
@@ -1256,8 +1263,8 @@ fn search(
                 }
             }
 
-            // SEE pruning for captures
-            if is_cap {
+            // SEE pruning for captures (exempt checking captures)
+            if is_cap && !gives_ck {
                 let see_margin = (185 * depth).max(0);
                 if !pos.see_ge(m, -see_margin) {
                     continue;
@@ -1287,8 +1294,8 @@ fn search(
                     }
                 }
 
-                // SEE pruning for quiet moves
-                if depth <= 8 && !pos.see_ge(m, -(25 * depth * depth)) {
+                // SEE pruning for quiet moves (exempt quiet checks)
+                if depth <= 8 && !gives_ck && !pos.see_ge(m, -(25 * depth * depth)) {
                     continue;
                 }
             }
@@ -1496,10 +1503,8 @@ fn search(
         );
     }
 
-    // Score adjustment after cutoff
-    if best_value >= beta && !is_decisive(best_value) {
-        best_value = (best_value * depth + beta) / (depth + 1);
-    }
+    // Note: Stockfish does NOT regress cutoff scores toward beta.
+    // Doing so causes score volatility across depths.
 
     // Update correction histories when search score differs from static eval
     if !in_check && excluded_move == Move::NONE && !is_decisive(best_value) {

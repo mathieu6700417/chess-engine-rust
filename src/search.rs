@@ -66,6 +66,7 @@ struct StackEntry {
     moved_piece: Piece,
     to_sq: Square,
     cutoff_cnt: i32,
+    killers: [Move; 2],
 }
 
 impl StackEntry {
@@ -88,6 +89,7 @@ impl Default for StackEntry {
             moved_piece: Piece::NoPiece,
             to_sq: Square::None,
             cutoff_cnt: 0,
+            killers: [Move::NONE; 2],
         }
     }
 }
@@ -95,6 +97,10 @@ impl Default for StackEntry {
 // ---------------------------------------------------------------------------
 // Search tables (heap-allocated history tables)
 // ---------------------------------------------------------------------------
+
+/// Counter move table: indexed by [piece][to_sq] -> Move
+/// Stores the move that refuted the opponent's previous move.
+pub type CounterMoveTable = [[Move; 64]; 16];
 
 pub struct SearchTables {
     pub main_history: Box<ButterflyHistory>,
@@ -104,6 +110,8 @@ pub struct SearchTables {
     pub cont_history: Box<[[PieceToHistory; 64]; 16]>,
     pub pawn_history: Box<PawnHistoryTable>,
     pub low_ply_history: Box<LowPlyHistory>,
+    /// Counter move table: [prev_piece][prev_to] -> refutation move
+    pub counter_moves: Box<CounterMoveTable>,
     // Correction histories
     pub corr_pawn: Box<CorrectionHistory>,
     pub corr_minor: Box<CorrectionHistory>,
@@ -140,6 +148,7 @@ impl SearchTables {
                 cont_history: alloc_filled_box::<[[PieceToHistory; 64]; 16]>(history::CONTINUATION_HISTORY_INIT),
                 pawn_history: alloc_filled_box::<PawnHistoryTable>(history::PAWN_HISTORY_INIT),
                 low_ply_history: alloc_filled_box::<LowPlyHistory>(history::LOW_PLY_HISTORY_INIT),
+                counter_moves: alloc_filled_box::<CounterMoveTable>(0), // 0 = Move::NONE
                 corr_pawn: alloc_filled_box::<CorrectionHistory>(0),
                 corr_minor: alloc_filled_box::<CorrectionHistory>(0),
                 corr_non_pawn_white: alloc_filled_box::<CorrectionHistory>(0),
@@ -1157,10 +1166,22 @@ fn search(
         (mh, ch, ch2, ph, lph)
     };
 
+    // Get killers for this ply and countermove based on previous move
+    let killers = stack[ss].killers;
+    let countermove = if ss >= 1 {
+        if let Some((prev_piece, prev_to)) = stack[ss - 1].move_context() {
+            Move(tables.counter_moves[prev_piece][prev_to].0)
+        } else {
+            Move::NONE
+        }
+    } else {
+        Move::NONE
+    };
+
     let mut mp = if in_check {
         MovePicker::new_evasion(pos, tt_move, mh_ref, ch_ref, cont_hists_ext)
     } else {
-        MovePicker::new(pos, tt_move, depth, ply, mh_ref, ch_ref, cont_hists_ext, ph_ref, lph_ref)
+        MovePicker::new(pos, tt_move, depth, ply, mh_ref, ch_ref, cont_hists_ext, ph_ref, lph_ref, killers, countermove)
     };
 
     let mut best_value = -VALUE_INFINITE;
@@ -1506,6 +1527,22 @@ fn search(
             best_move, depth, ply, is_cap_cutoff,
             &quiets_searched, &captures_searched,
         );
+
+        // Update killer moves and countermove for quiet cutoffs
+        if !is_cap_cutoff {
+            // Killer moves: shift and insert
+            if stack[ss].killers[0] != best_move {
+                stack[ss].killers[1] = stack[ss].killers[0];
+                stack[ss].killers[0] = best_move;
+            }
+
+            // Countermove: store as refutation of the previous move
+            if ss >= 1 {
+                if let Some((prev_piece, prev_to)) = stack[ss - 1].move_context() {
+                    tables.counter_moves[prev_piece][prev_to] = best_move;
+                }
+            }
+        }
     }
 
     // Note: Stockfish does NOT regress cutoff scores toward beta.

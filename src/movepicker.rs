@@ -15,6 +15,7 @@ enum Stage {
     MainTT,
     CaptureInit,
     GoodCapture,
+    Refutation,    // killer1, killer2, countermove
     QuietInit,
     GoodQuiet,
     BadCapture,
@@ -179,6 +180,10 @@ pub struct MovePicker<'a> {
     pawn_history: Option<&'a PawnHistoryTable>,
     low_ply_history: Option<&'a LowPlyHistory>,
 
+    // Refutation moves (killers + countermove)
+    refutations: [Move; 3], // [killer1, killer2, countermove]
+    refutation_cur: usize,
+
     // Move lists
     moves: Vec<ExtMove>,
     bad_captures: Vec<ExtMove>,
@@ -200,6 +205,8 @@ impl<'a> MovePicker<'a> {
         cont_hists: [Option<&'a PieceToHistory>; 6],
         pawn_history: &'a PawnHistoryTable,
         low_ply_history: &'a LowPlyHistory,
+        killers: [Move; 2],
+        countermove: Move,
     ) -> Self {
         let stage = if tt_move != Move::NONE && tt_move.is_ok() {
             Stage::MainTT
@@ -219,6 +226,8 @@ impl<'a> MovePicker<'a> {
             cont_hists,
             pawn_history: Some(pawn_history),
             low_ply_history: Some(low_ply_history),
+            refutations: [killers[0], killers[1], countermove],
+            refutation_cur: 0,
             moves: Vec::with_capacity(MAX_MOVES),
             bad_captures: Vec::with_capacity(32),
             cur: 0,
@@ -252,6 +261,8 @@ impl<'a> MovePicker<'a> {
             cont_hists: [None; 6],
             pawn_history: None,
             low_ply_history: None,
+            refutations: [Move::NONE; 3],
+            refutation_cur: 0,
             moves: Vec::with_capacity(MAX_MOVES),
             bad_captures: Vec::new(),
             cur: 0,
@@ -286,6 +297,8 @@ impl<'a> MovePicker<'a> {
             cont_hists,
             pawn_history: None,
             low_ply_history: None,
+            refutations: [Move::NONE; 3],
+            refutation_cur: 0,
             moves: Vec::with_capacity(MAX_MOVES),
             bad_captures: Vec::new(),
             cur: 0,
@@ -324,6 +337,8 @@ impl<'a> MovePicker<'a> {
             cont_hists: [None; 6],
             pawn_history: None,
             low_ply_history: None,
+            refutations: [Move::NONE; 3],
+            refutation_cur: 0,
             moves: Vec::with_capacity(MAX_MOVES),
             bad_captures: Vec::new(),
             cur: 0,
@@ -344,6 +359,23 @@ impl<'a> MovePicker<'a> {
                 self.moves[i] = self.moves[last];
                 self.moves.pop();
                 return;
+            }
+        }
+    }
+
+    /// Remove refutation moves (killers + countermove) from the move list.
+    fn remove_refutation_moves(&mut self, start: usize) {
+        for r in &self.refutations {
+            if *r == Move::NONE || *r == self.tt_move {
+                continue;
+            }
+            for i in start..self.moves.len() {
+                if self.moves[i].mv == *r {
+                    let last = self.moves.len() - 1;
+                    self.moves[i] = self.moves[last];
+                    self.moves.pop();
+                    break;
+                }
             }
         }
     }
@@ -389,15 +421,43 @@ impl<'a> MovePicker<'a> {
                         if self.skip_quiet_moves {
                             self.stage = Stage::BadCapture;
                         } else {
-                            self.stage = Stage::QuietInit;
+                            self.refutation_cur = 0;
+                            self.stage = Stage::Refutation;
                         }
                     }
+                }
+
+                Stage::Refutation => {
+                    while self.refutation_cur < 3 {
+                        let m = self.refutations[self.refutation_cur];
+                        self.refutation_cur += 1;
+
+                        // Skip invalid, duplicate (tt_move), capture moves (already tried),
+                        // and moves that duplicate other refutations already returned
+                        if m == Move::NONE || !m.is_ok() || m == self.tt_move {
+                            continue;
+                        }
+                        // Skip if this refutation is a duplicate of an earlier one
+                        let idx = self.refutation_cur - 1;
+                        let is_dup = (0..idx).any(|j| self.refutations[j] == m);
+                        if is_dup {
+                            continue;
+                        }
+                        // Only return quiet refutations here; captures were already tried
+                        let captured = pos.piece_on(m.to_sq());
+                        if captured != Piece::NoPiece || m.move_type() == MoveType::EnPassant {
+                            continue;
+                        }
+                        return Some(m);
+                    }
+                    self.stage = Stage::QuietInit;
                 }
 
                 Stage::QuietInit => {
                     let start = self.moves.len();
                     generate_moves(pos, GenType::Quiets, &mut self.moves);
                     self.remove_tt_move(start);
+                    self.remove_refutation_moves(start);
                     for i in start..self.moves.len() {
                         let m = self.moves[i].mv;
                         self.moves[i].value = score_quiet(
@@ -544,7 +604,10 @@ impl<'a> MovePicker<'a> {
     /// Allow the search to tell the move picker to skip quiet moves.
     pub fn skip_quiets(&mut self) {
         self.skip_quiet_moves = true;
-        if self.stage == Stage::QuietInit || self.stage == Stage::GoodQuiet {
+        if self.stage == Stage::Refutation
+            || self.stage == Stage::QuietInit
+            || self.stage == Stage::GoodQuiet
+        {
             self.stage = Stage::BadCapture;
         }
     }
@@ -586,7 +649,7 @@ mod tests {
         let lph = empty_low_ply_history();
         let cont: [Option<&PieceToHistory>; 6] = [None; 6];
 
-        let mut mp = MovePicker::new(&pos, Move::NONE, 4, 0, &mh, &ch, cont, &ph, &lph);
+        let mut mp = MovePicker::new(&pos, Move::NONE, 4, 0, &mh, &ch, cont, &ph, &lph, [Move::NONE; 2], Move::NONE);
 
         let mut count = 0;
         while let Some(_m) = mp.next_move(&pos) {
@@ -611,7 +674,7 @@ mod tests {
         let cont: [Option<&PieceToHistory>; 6] = [None; 6];
 
         let tt_move = Move::new(Square::E2, Square::E4);
-        let mut mp = MovePicker::new(&pos, tt_move, 4, 0, &mh, &ch, cont, &ph, &lph);
+        let mut mp = MovePicker::new(&pos, tt_move, 4, 0, &mh, &ch, cont, &ph, &lph, [Move::NONE; 2], Move::NONE);
 
         let first = mp.next_move(&pos).unwrap();
         assert_eq!(first, tt_move, "TT move should be returned first");
@@ -626,7 +689,7 @@ mod tests {
         let lph = empty_low_ply_history();
         let cont: [Option<&PieceToHistory>; 6] = [None; 6];
 
-        let mut mp = MovePicker::new(&pos, Move::NONE, 4, 0, &mh, &ch, cont, &ph, &lph);
+        let mut mp = MovePicker::new(&pos, Move::NONE, 4, 0, &mh, &ch, cont, &ph, &lph, [Move::NONE; 2], Move::NONE);
 
         let mut moves = Vec::new();
         while let Some(m) = mp.next_move(&pos) {
@@ -709,7 +772,7 @@ mod tests {
         let lph = empty_low_ply_history();
         let cont: [Option<&PieceToHistory>; 6] = [None; 6];
 
-        let mut mp = MovePicker::new(&pos, Move::NONE, 4, 0, &mh, &ch, cont, &ph, &lph);
+        let mut mp = MovePicker::new(&pos, Move::NONE, 4, 0, &mh, &ch, cont, &ph, &lph, [Move::NONE; 2], Move::NONE);
 
         mp.skip_quiets();
 
@@ -749,7 +812,7 @@ mod tests {
         let cont: [Option<&PieceToHistory>; 6] = [None; 6];
 
         let tt_move = Move::new(Square::E4, Square::D5);
-        let mut mp = MovePicker::new(&pos, tt_move, 4, 0, &mh, &ch, cont, &ph, &lph);
+        let mut mp = MovePicker::new(&pos, tt_move, 4, 0, &mh, &ch, cont, &ph, &lph, [Move::NONE; 2], Move::NONE);
 
         let mut moves = Vec::new();
         while let Some(m) = mp.next_move(&pos) {
@@ -769,7 +832,7 @@ mod tests {
         let lph = empty_low_ply_history();
         let cont: [Option<&PieceToHistory>; 6] = [None; 6];
 
-        let mut mp = MovePicker::new(&pos, Move::NONE, 4, 0, &mh, &ch, cont, &ph, &lph);
+        let mut mp = MovePicker::new(&pos, Move::NONE, 4, 0, &mh, &ch, cont, &ph, &lph, [Move::NONE; 2], Move::NONE);
 
         let first = mp.next_move(&pos).unwrap();
         let to = first.to_sq();

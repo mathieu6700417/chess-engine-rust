@@ -34,21 +34,25 @@ const STACK_SIZE: usize = MAX_PLY as usize + SS_OFFSET + 4;
 // LMR reduction table (precomputed)
 // ---------------------------------------------------------------------------
 
-static mut LMR_REDUCTIONS: [i32; LMR_TABLE_SIZE] = [0; LMR_TABLE_SIZE];
+// Stockfish Classical 2D LMR table: Reductions[d][m] = 0.83 + ln(d) * ln(m) / 2.36
+// Stored in 1/1024 units for integer arithmetic (matching the adjustment convention).
+static mut LMR_REDUCTIONS: [[i32; LMR_TABLE_SIZE]; LMR_TABLE_SIZE] = [[0; LMR_TABLE_SIZE]; LMR_TABLE_SIZE];
 
 pub fn init_reductions() {
     unsafe {
-        LMR_REDUCTIONS[0] = 0;
-        for i in 1..LMR_TABLE_SIZE {
-            LMR_REDUCTIONS[i] = ((2809.0 / 128.0) * (i as f64).ln()) as i32;
+        for d in 1..LMR_TABLE_SIZE {
+            for m in 1..LMR_TABLE_SIZE {
+                LMR_REDUCTIONS[d][m] =
+                    ((0.83 + (d as f64).ln() * (m as f64).ln() / 2.36) * 1024.0) as i32;
+            }
         }
     }
 }
 
 fn reduction(depth: i32, move_count: i32) -> i32 {
-    let d = (depth as usize).min(LMR_TABLE_SIZE - 1);
-    let m = (move_count as usize).min(LMR_TABLE_SIZE - 1);
-    unsafe { LMR_REDUCTIONS[d] * LMR_REDUCTIONS[m] / 1024 }
+    let d = (depth as usize).clamp(1, LMR_TABLE_SIZE - 1);
+    let m = (move_count as usize).clamp(1, LMR_TABLE_SIZE - 1);
+    unsafe { LMR_REDUCTIONS[d][m] }
 }
 
 // ---------------------------------------------------------------------------
@@ -991,7 +995,8 @@ fn search(
     {
         let nmp_threshold = beta - 17 * depth - 50 * improving as i32 + 359;
         if eval >= nmp_threshold {
-            let r = 7 + depth / 3;
+            // Stockfish Classical: R = 4 + depth/6 + min((eval-beta)/200, 3)
+            let r = 4 + depth / 6 + ((eval - beta) / 200).min(3);
             let null_depth = (depth - r).max(0);
 
             // Record null move in stack

@@ -73,7 +73,7 @@ pub fn clear_pawn_hash() {
 // Constants
 // ============================================================================
 
-const TEMPO: Value = 28;
+const TEMPO: Value = 53;
 const PHASE_MIDGAME: i32 = 128;
 const MIDGAME_LIMIT: i32 = 15258;
 const ENDGAME_LIMIT: i32 = 3915;
@@ -84,11 +84,11 @@ const LAZY_THRESHOLD_2: i32 = 1300;
 const SPACE_THRESHOLD: i32 = 12222;
 
 // Piece values as Score
-const PAWN_VALUE: Score = make_score_const(124, 206);
-const KNIGHT_VALUE: Score = make_score_const(781, 854);
-const BISHOP_VALUE: Score = make_score_const(825, 915);
-const ROOK_VALUE: Score = make_score_const(1276, 1380);
-const QUEEN_VALUE: Score = make_score_const(2538, 2682);
+const PAWN_VALUE: Score = make_score_const(136, 222);
+const KNIGHT_VALUE: Score = make_score_const(786, 830);
+const BISHOP_VALUE: Score = make_score_const(814, 898);
+const ROOK_VALUE: Score = make_score_const(1263, 1354);
+const QUEEN_VALUE: Score = make_score_const(2534, 2681);
 
 #[allow(dead_code)]
 const PIECE_VALUE: [Score; 7] = [
@@ -148,47 +148,47 @@ const fn s(mg: i16, eg: i16) -> Score {
 
 // Knight bonus [rank][file a-d]
 const KNIGHT_BONUS: [[Score; 4]; 8] = [
-    [s(-175,-96), s(-92,-65), s(-74,-49), s(-73,-21)],
-    [s(-77,-67),  s(-41,-54), s(-27,-18), s(-15,  8)],
-    [s(-61,-40),  s(-17,-27), s(  6, -8), s( 12, 29)],
-    [s(-35,-35),  s(  8, -2), s( 40, 13), s( 49, 28)],
-    [s(-34,-45),  s( 13,-16), s( 44,  9), s( 51, 39)],
-    [s( -9,-51),  s( 22,-44), s( 58,-16), s( 53, 17)],
-    [s(-67,-69),  s(-27,-50), s(  4,-51), s( 37, 12)],
-    [s(-201,-100),s(-83,-88), s(-56,-56), s(-26,-17)],
+    [s(-165,-96), s(-75,-59), s(-73,-48), s(-65,-21)],
+    [s(-66,-62),  s(-30,-45), s(-25,-39), s(-22,-17)],
+    [s(-58,-39),  s(-15,-27), s(  9,-21), s( 10,  3)],
+    [s(-29,-30),  s(  8, -2), s( 38, 13), s( 35, 22)],
+    [s(-34,-24),  s( 12, -4), s( 35, 11), s( 30, 40)],
+    [s( -8,-51),  s( 22,-32), s( 68,-14), s( 50, 15)],
+    [s(-92,-69),  s(-27,-37), s(  1,-42), s( 36, 11)],
+    [s(-207,-119),s(-88,-86), s(-57,-53), s(-25,-11)],
 ];
 
 const BISHOP_BONUS: [[Score; 4]; 8] = [
-    [s(-53,-57), s( -5,-30), s( -8,-37), s(-23,-12)],
-    [s(-15,-37), s(  8,-13), s( 19,-17), s(  4,  1)],
-    [s( -7,-16), s( 21, -1), s( -5, -2), s( 17, 10)],
-    [s( -5,-20), s( 11, -6), s( 25,  0), s( 39, 17)],
-    [s(-12,-17), s( 29, -1), s( 22,-14), s( 31, 15)],
-    [s(-16,-30), s(  6,  6), s(  1,  4), s( 11,  6)],
-    [s(-17,-31), s(-14,-20), s(  5, -1), s(  0,  1)],
-    [s(-48,-46), s(  1,-42), s(-14,-37), s(-23,-24)],
+    [s(-49,-54), s(  1,-22), s(-10,-36), s(-10,-15)],
+    [s(-14,-36), s(  9,-25), s( 26,-17), s(  5,-11)],
+    [s( -9,-11), s( 20,-15), s( -1, -2), s( 16,  6)],
+    [s( -3,-14), s(  9,-10), s( 22, -3), s( 38,  2)],
+    [s( -7,-11), s(  3, -5), s( 22,-11), s( 28,  6)],
+    [s( -5, -4), s(  5,  7), s(  0,  0), s( 10,  4)],
+    [s(-21,-23), s(-14,-19), s( 10,  2), s( -2,  1)],
+    [s(-52,-35), s(  0,-25), s(-39,-25), s(-22,-16)],
 ];
 
 const ROOK_BONUS: [[Score; 4]; 8] = [
-    [s(-31, -9), s(-20,-13), s(-14,-10), s( -5, -9)],
-    [s(-21,-12), s(-13, -9), s( -8, -1), s(  6, -2)],
-    [s(-25,  6), s(-11, -8), s( -1, -2), s(  3, -6)],
-    [s(-13, -6), s( -5,  1), s( -4, -9), s( -6,  7)],
-    [s(-27, -5), s(-15,  8), s( -4,  7), s(  3, -6)],
-    [s(-22,  6), s( -2,  1), s(  6, -7), s( 12, 10)],
-    [s( -2,  4), s( 12,  5), s( 16, 20), s( 18, -5)],
-    [s(-17, 18), s(-19,  0), s( -1, 19), s(  9, 13)],
+    [s(-51, -8), s(-26,-13), s( 11,-10), s(  7, -9)],
+    [s(-46,-14), s(-24,-11), s( -6, -2), s( 10,  0)],
+    [s(-33, -9), s( -9, -7), s(  0,-14), s(  2, -5)],
+    [s(-29, -5), s( -5, 10), s( -3, 11), s( -5,  6)],
+    [s(-26,  0), s(-19,  7), s( -1, 32), s(  2,  3)],
+    [s(-26,  2), s(  0,  1), s(  4, -4), s( 12,  9)],
+    [s( -1,  3), s(  8,  3), s( 16, 15), s( 16, -3)],
+    [s(-19,  6), s(-20,  0), s(  0, 17), s( 16, 13)],
 ];
 
 const QUEEN_BONUS: [[Score; 4]; 8] = [
-    [s(  3,-69), s( -5,-57), s( -5,-47), s(  4,-26)],
-    [s( -3,-55), s(  5,-31), s(  8,-22), s( 12, -4)],
-    [s( -3,-39), s(  6,-18), s( 13, -9), s(  7,  3)],
-    [s(  4,-23), s(  5, -3), s(  9, 13), s(  8, 24)],
-    [s(  0,-29), s( 14, -6), s( 12,  9), s(  5, 21)],
-    [s( -4,-38), s( 10,-18), s(  6,-12), s(  8,  1)],
-    [s( -5,-50), s(  6,-27), s( 10,-24), s(  8, -8)],
-    [s( -2,-75), s( -2,-52), s(  1,-43), s( -2,-36)],
+    [s(  0,-68), s( -6,-55), s( -1,-46), s( 20,-26)],
+    [s( -3,-57), s( -2,-36), s(  8,-21), s( 11, -5)],
+    [s(  0,-32), s(  5,-16), s( 11, -6), s(  3,-13)],
+    [s(  2,-17), s(  4, -3), s(  5, 11), s(-10, 22)],
+    [s( -6,-17), s(  0, -5), s( 10,  8), s( -2, 17)],
+    [s( 10,-41), s(  8,-17), s(  2,-11), s(  7,  2)],
+    [s( -5,-49), s(-19,-26), s(  8,-23), s(  9, -8)],
+    [s(  0,-74), s( -1,-51), s(  0,-41), s(  0,-34)],
 ];
 
 const KING_BONUS: [[Score; 4]; 8] = [
@@ -205,12 +205,12 @@ const KING_BONUS: [[Score; 4]; 8] = [
 // Pawn bonus [rank][file a-h] (rank 0 and rank 7 are empty/unused)
 const PAWN_BONUS: [[Score; 8]; 8] = [
     [s(0,0); 8], // rank 1 (no pawns)
-    [s(  3,-10), s(  3, -6), s( 10, 10), s( 19,  0), s( 16, 14), s( 19,  7), s(  7, -5), s( -5,-19)],
-    [s( -9,-10), s(-15,-10), s( 11,-10), s( 15,  4), s( 32,  4), s( 22,  3), s(  5, -6), s(-22, -4)],
-    [s( -4,  6), s(-23, -2), s(  6, -8), s( 20, -4), s( 40,-13), s( 17,-12), s(  4,-10), s( -8, -9)],
-    [s( 13, 10), s(  0,  5), s(-13,  4), s(  1, -5), s( 11, -5), s( -2, -5), s(-13, 14), s(  5,  9)],
-    [s(  5, 28), s(-12, 20), s( -7, 21), s( 22, 28), s( -8, 30), s( -5,  7), s(-15,  6), s( -8, 13)],
-    [s( -7,  0), s(  7,-11), s( -3, 12), s(-13, 21), s(  5, 25), s(-16, 19), s( 10,  4), s( -8,  7)],
+    [s(  1, -7), s(  5, -5), s(  7,  8), s( 18,  0), s( 16, 23), s( 18,  7), s(  7, -5), s( -1,-18)],
+    [s( -9,-10), s(-14, -8), s(  7, -7), s(  7,  2), s( 15,  3), s( 20,  1), s( 13, -5), s(-22, -6)],
+    [s( -1, 14), s(-27,  8), s(  9, -5), s( 34, -9), s( 39,-10), s( 18,-10), s(  3,  0), s(-11,  0)],
+    [s( 20, 14), s(  0,  2), s( -7,  0), s(  9, -4), s( 31, -1), s( -1,  1), s( -8, 18), s(  4, 18)],
+    [s(  6, 42), s( -5, 45), s(  8, 41), s( 30, 38), s( 17, 44), s( 14, 32), s( -1, 31), s( -3, 38)],
+    [s(  3, 20), s( 32, 14), s(  0, 25), s( -3, 37), s( 30, 45), s( -7, 24), s( 35,  4), s( -7,  6)],
     [s(0,0); 8], // rank 8 (promotion)
 ];
 
@@ -375,14 +375,14 @@ fn imbalance_for_color(pos: &crate::position::Position, us: Color) -> i32 {
 // Pawn structure evaluation
 // ============================================================================
 
-const CONNECTED: [i32; 8] = [0, 7, 8, 12, 29, 48, 86, 0];
+const CONNECTED: [i32; 8] = [0, 8, 7, 13, 31, 73, 111, 0];
 
-const ISOLATED: Score  = s(5, 15);
-const BACKWARD: Score  = s(9, 24);
-const DOUBLED: Score   = s(11, 56);
-const WEAK_LEVER: Score = s(0, 56);
-const WEAK_UNOPPOSED: Score = s(13, 27);
-const BLOCKED_PAWN: [Score; 2] = [s(-11, -4), s(-3, 4)];
+const ISOLATED: Score  = s(7, 7);
+const BACKWARD: Score  = s(8, 15);
+const DOUBLED: Score   = s(3, 48);
+const WEAK_LEVER: Score = s(-11, 53);
+const WEAK_UNOPPOSED: Score = s(13, 17);
+const BLOCKED_PAWN: [Score; 2] = [s(-9, -4), s(2, 13)];
 
 struct PawnInfo {
     score: Score,
@@ -675,17 +675,17 @@ fn shift_up_sq(color: Color, sq: Square) -> Square {
 // ============================================================================
 
 const SHELTER_STRENGTH: [[i32; 7]; 4] = [
-    [ -6, 81, 93, 58, 39, 18,  25],
-    [-43, 61, 35,-49,-29,-11, -63],
-    [-10, 75, 23, -2, 32,  3, -45],
-    [-39,-13,-29,-52,-48,-67,-166],
+    [   8,  86,  92,  53,  46,  18,  29],
+    [ -53,  61,  46, -39, -20,   8, -56],
+    [ -11,  81,  28,   6,  33,  28, -29],
+    [ -38, -31, -42, -49, -22, -59,-159],
 ];
 
 const UNBLOCKED_STORM: [[i32; 7]; 4] = [
-    [ 85,-289,-166, 97, 50, 45, 50],
-    [ 46, -25, 122, 45, 37,-10, 20],
-    [ -6,  51, 168, 34, -2,-22,-14],
-    [-15, -11, 101,  4, 11,-15,-29],
+    [  83,-276,-149,  95,  36,  38,  39],
+    [  33, -15, 138,  44,  30, -10,   7],
+    [ -11,  52, 184,  33,  -1, -25, -22],
+    [ -21,   0, 102,   4,  29, -24, -32],
 ];
 
 const BLOCKED_STORM: [Score; 7] = [
@@ -797,70 +797,70 @@ fn frontmost_rank(color: Color, pawns: Bitboard) -> u8 {
 // ============================================================================
 
 const MOBILITY_KNIGHT: [Score; 9] = [
-    s(-62,-81), s(-53,-56), s(-12,-31), s( -4,-16), s(  3,  5),
-    s( 13, 11), s( 22, 17), s( 28, 20), s( 33, 25),
+    s(-36,-79), s(-50,-56), s(-11,-29), s( -1,-17), s(  2, -2),
+    s( 12,  7), s( 19, 13), s( 26, 19), s( 31, 24),
 ];
 
 const MOBILITY_BISHOP: [Score; 14] = [
-    s(-48,-59), s(-20,-23), s( 16, -3), s( 26, 13), s( 38, 24),
-    s( 51, 42), s( 55, 54), s( 63, 57), s( 63, 65), s( 68, 73),
-    s( 81, 78), s( 81, 86), s( 91, 88), s( 98, 97),
+    s(-32,-53), s(-22,-23), s(  7, -2), s( 26, 13), s( 41, 25),
+    s( 50, 42), s( 54, 53), s( 62, 56), s( 61, 59), s( 65, 61),
+    s( 81, 57), s( 84, 65), s( 92, 79), s( 98, 71),
 ];
 
 const MOBILITY_ROOK: [Score; 15] = [
-    s(-60,-78), s(-20,-17), s(  2, 23), s(  3, 39), s(  3, 70),
-    s( 11, 99), s( 22,103), s( 31,121), s( 40,134), s( 40,139),
-    s( 41,158), s( 48,164), s( 57,168), s( 57,169), s( 62,172),
+    s(-52,-64), s(-10,-15), s(  3, 30), s( 15, 49), s(  0, 70),
+    s(  8, 98), s( 22,104), s( 27,121), s( 39,132), s( 38,138),
+    s( 43,153), s( 49,159), s( 55,156), s( 57,165), s( 60,166),
 ];
 
 const MOBILITY_QUEEN: [Score; 28] = [
-    s(-30,-48), s(-12,-30), s( -8, -7), s( -9, 19), s( 20, 40),
-    s( 23, 55), s( 23, 59), s( 35, 75), s( 38, 78), s( 53, 96),
-    s( 64, 96), s( 65,100), s( 65,121), s( 66,127), s( 67,131),
-    s( 67,133), s( 72,136), s( 72,141), s( 77,147), s( 79,150),
-    s( 93,151), s(108,168), s(108,168), s(108,171), s(110,182),
-    s(114,182), s(114,192), s(116,219),
+    s(-32,-47), s( 13, -4), s(  0,  1), s(  0, 19), s( 21, 50),
+    s( 25, 52), s( 23, 65), s( 40, 77), s( 39, 78), s( 52, 95),
+    s( 54, 96), s( 60,102), s( 62,117), s( 63,123), s( 65,130),
+    s( 65,132), s( 67,135), s( 73,140), s( 75,147), s( 78,150),
+    s( 93,150), s(108,167), s(110,166), s(110,171), s(113,173),
+    s(120,182), s(105,192), s(114,215),
 ];
 
 // ============================================================================
 // Piece evaluation constants
 // ============================================================================
 
-const OUTPOST: [Score; 2] = [s(56, 36), s(30, 23)]; // [Knight, Bishop] (index 0=N, 1=B)
-const REACHABLE_OUTPOST: Score = s(31, 22);
-const BAD_OUTPOST: Score = s(-7, 36);
+const OUTPOST: [Score; 2] = [s(53, 33), s(29, 18)]; // [Knight, Bishop] (index 0=N, 1=B)
+const REACHABLE_OUTPOST: Score = s(35, 23);
+const BAD_OUTPOST: Score = s(-4, 34);
 
-const KING_PROTECTOR: [Score; 2] = [s(8, 9), s(6, 9)]; // [N, B]
-const MINOR_BEHIND_PAWN: Score = s(18, 3);
-const BISHOP_PAWNS: Score = s(3, 7);
-const BISHOP_XRAY_PAWNS: Score = s(4, 5);
-const LONG_DIAGONAL_BISHOP: Score = s(45, 0);
-const BISHOP_ON_KING_RING: Score = s(24, 0);
+const KING_PROTECTOR: [Score; 2] = [s(-1, 9), s(-3, 14)]; // [N, B]
+const MINOR_BEHIND_PAWN: Score = s(8, 12);
+const BISHOP_PAWNS: Score = s(2, 6);
+const BISHOP_XRAY_PAWNS: Score = s(4, 3);
+const LONG_DIAGONAL_BISHOP: Score = s(46, 0);
+const BISHOP_ON_KING_RING: Score = s(-1, -7);
 #[allow(dead_code)]
 const CORNERED_BISHOP: Score = s(50, 50);
-const ROOK_ON_FILE: [Score; 2] = [s(19, 7), s(48, 29)]; // [semi-open, open]
-const ROOK_ON_QUEEN_FILE: Score = s(6, 11);
-const ROOK_ON_KING_RING: Score = s(16, 0);
-const TRAPPED_ROOK: Score = s(55, 13);
-const WEAK_QUEEN: Score = s(56, 15);
-const QUEEN_INFILTRATION: Score = s(-2, 14);
+const ROOK_ON_FILE: [Score; 2] = [s(20, 2), s(61, 13)]; // [semi-open, open]
+const ROOK_ON_QUEEN_FILE: Score = s(4, 7);
+const ROOK_ON_KING_RING: Score = s(10, -16);
+const TRAPPED_ROOK: Score = s(29, 0);
+const WEAK_QUEEN: Score = s(39, 15);
+const QUEEN_INFILTRATION: Score = s(-18, 19);
 
 // King attack weights
-const KING_ATTACK_WEIGHTS: [i32; 7] = [0, 0, 81, 52, 44, 10, 0];
+const KING_ATTACK_WEIGHTS: [i32; 7] = [0, 0, 55, 39, 39, 3, 0];
 
 // Safe check values [piece_type] -> [simple, multiple]
 const SAFE_CHECK: [[i32; 2]; 7] = [
     [0, 0],       // NoPieceType
     [0, 0],       // Pawn
-    [792, 1283],  // Knight
-    [645, 967],   // Bishop
-    [1084, 1897], // Rook
-    [772, 1119],  // Queen
+    [768, 1257],  // Knight
+    [619, 965],   // Bishop
+    [1058, 1871], // Rook
+    [746, 1102],  // Queen
     [0, 0],       // King
 ];
 
-const PAWNLESS_FLANK: Score = s(17, 95);
-const FLANK_ATTACKS: Score = s(8, 0);
+const PAWNLESS_FLANK: Score = s(12, 77);
+const FLANK_ATTACKS: Score = s(3, 0);
 
 // ============================================================================
 // Threats constants
@@ -868,43 +868,43 @@ const FLANK_ATTACKS: Score = s(8, 0);
 
 const THREAT_BY_MINOR: [Score; 7] = [
     s(0, 0),     // NoPieceType
-    s(5, 32),    // Pawn
-    s(57, 41),   // Knight
-    s(77, 56),   // Bishop
-    s(88, 119),  // Rook
-    s(79, 161),  // Queen
+    s(0, 25),    // Pawn
+    s(45, 40),   // Knight
+    s(61, 48),   // Bishop
+    s(74, 93),   // Rook
+    s(58, 135),  // Queen
     s(0, 0),     // King
 ];
 
 const THREAT_BY_ROOK: [Score; 7] = [
     s(0, 0),     // NoPieceType
-    s(3, 46),    // Pawn
-    s(37, 68),   // Knight
-    s(42, 60),   // Bishop
-    s(0, 38),    // Rook
-    s(58, 41),   // Queen
+    s(1, 33),    // Pawn
+    s(39, 55),   // Knight
+    s(46, 65),   // Bishop
+    s(-5, 14),   // Rook
+    s(61, 33),   // Queen
     s(0, 0),     // King
 ];
 
-const THREAT_BY_KING: Score = s(24, 89);
-const HANGING: Score = s(69, 36);
-const WEAK_QUEEN_PROTECTION: Score = s(14, 0);
-const RESTRICTED_PIECE: Score = s(7, 7);
-const THREAT_BY_SAFE_PAWN: Score = s(173, 94);
-const THREAT_BY_PAWN_PUSH: Score = s(48, 39);
-const KNIGHT_ON_QUEEN: Score = s(16, 11);
-const SLIDER_ON_QUEEN: Score = s(60, 18);
+const THREAT_BY_KING: Score = s(-1, 63);
+const HANGING: Score = s(43, 15);
+const WEAK_QUEEN_PROTECTION: Score = s(15, 8);
+const RESTRICTED_PIECE: Score = s(-5, 0);
+const THREAT_BY_SAFE_PAWN: Score = s(152, 68);
+const THREAT_BY_PAWN_PUSH: Score = s(53, 31);
+const KNIGHT_ON_QUEEN: Score = s(41, 15);
+const SLIDER_ON_QUEEN: Score = s(52, 13);
 
 // ============================================================================
 // Passed pawns
 // ============================================================================
 
 const PASSED_RANK: [Score; 8] = [
-    s(0, 0), s(0, 0), s(10, 28), s(17, 33),
-    s(15, 41), s(62, 72), s(168, 177), s(276, 260),
+    s(0, 0), s(0, 0), s(6, 18), s(16, 52),
+    s(17, 38), s(87, 97), s(193, 202), s(276, 260),
 ];
 
-const PASSED_FILE: Score = s(11, 8);
+const PASSED_FILE: Score = s(9, 0);
 
 // ============================================================================
 // Evaluation state (per-color accumulators during piece evaluation)

@@ -228,8 +228,8 @@ pub enum GenType {
     Legal,
 }
 
-pub const PIECE_VALUE_MG: [Value; 7] = [0, 124, 781, 825, 1276, 2538, 0];
-pub const PIECE_VALUE_EG: [Value; 7] = [0, 206, 854, 915, 1380, 2682, 0];
+pub const PIECE_VALUE_MG: [Value; 7] = [0, 136, 786, 814, 1263, 2534, 0];
+pub const PIECE_VALUE_EG: [Value; 7] = [0, 222, 830, 898, 1354, 2681, 0];
 
 pub fn make_score(mg: i16, eg: i16) -> Score {
     ((eg as u16 as u32) << 16) as i32 + mg as i16 as i32

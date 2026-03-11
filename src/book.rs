@@ -437,12 +437,29 @@ impl PolyglotBook {
             return None;
         }
 
-        // Pick best move (highest weight) for deterministic play
-        // Alternative: weighted random selection
-        let best = candidates.iter().max_by_key(|e| e.weight)?;
-        let mv = decode_polyglot_move(best.raw_move, pos);
+        // Generate legal moves to validate book moves against
+        let mut legal_moves = Vec::new();
+        crate::movegen::generate_legal(pos, &mut legal_moves);
 
-        Some(mv)
+        // Pick best legal move (highest weight) for deterministic play
+        // Sort candidates by weight descending, return first legal one
+        let mut sorted: Vec<&BookEntry> = candidates.clone();
+        sorted.sort_by(|a, b| b.weight.cmp(&a.weight));
+
+        for entry in sorted {
+            let mv = decode_polyglot_move(entry.raw_move, pos);
+            // Check if this book move matches any legal move
+            for legal in &legal_moves {
+                if legal.mv.from_sq() == mv.from_sq() && legal.mv.to_sq() == mv.to_sq()
+                    && (mv.move_type() != MoveType::Promotion
+                        || legal.mv.promotion_type() == mv.promotion_type())
+                {
+                    return Some(legal.mv);
+                }
+            }
+        }
+
+        None
     }
 
     pub fn entry_count(&self) -> usize {

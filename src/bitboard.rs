@@ -229,7 +229,7 @@ pub fn init() {
         for (dr, df) in &knight_offsets {
             let r = rank + dr;
             let f = file + df;
-            if r >= 0 && r < 8 && f >= 0 && f < 8 {
+            if (0..8).contains(&r) && (0..8).contains(&f) {
                 knight_bb |= 1u64 << (r * 8 + f);
             }
         }
@@ -241,7 +241,7 @@ pub fn init() {
         for (dr, df) in &king_offsets {
             let r = rank + dr;
             let f = file + df;
-            if r >= 0 && r < 8 && f >= 0 && f < 8 {
+            if (0..8).contains(&r) && (0..8).contains(&f) {
                 king_bb |= 1u64 << (r * 8 + f);
             }
         }
@@ -285,14 +285,14 @@ pub fn init() {
                 // Extend in both directions
                 let mut f = f1 - df;
                 let mut r = r1 - dr;
-                while f >= 0 && f < 8 && r >= 0 && r < 8 {
+                while (0..8).contains(&f) && (0..8).contains(&r) {
                     line |= 1u64 << (r * 8 + f);
                     f -= df;
                     r -= dr;
                 }
                 let mut f = f2 + df;
                 let mut r = r2 + dr;
-                while f >= 0 && f < 8 && r >= 0 && r < 8 {
+                while (0..8).contains(&f) && (0..8).contains(&r) {
                     line |= 1u64 << (r * 8 + f);
                     f += df;
                     r += dr;
@@ -314,7 +314,7 @@ pub fn init() {
         for (df, dr) in &[(1i8, 1i8), (1, -1), (-1, 1), (-1, -1)] {
             let mut cf = f + df;
             let mut cr = r + dr;
-            while cf >= 0 && cf < 8 && cr >= 0 && cr < 8 {
+            while (0..8).contains(&cf) && (0..8).contains(&cr) {
                 bishop_bb |= 1u64 << (cr * 8 + cf);
                 cf += df;
                 cr += dr;
@@ -329,7 +329,7 @@ pub fn init() {
         for (df, dr) in &[(1i8, 0i8), (-1, 0), (0, 1), (0, -1)] {
             let mut cf = f + df;
             let mut cr = r + dr;
-            while cf >= 0 && cf < 8 && cr >= 0 && cr < 8 {
+            while (0..8).contains(&cf) && (0..8).contains(&cr) {
                 rook_bb |= 1u64 << (cr * 8 + cf);
                 cf += df;
                 cr += dr;
@@ -460,7 +460,7 @@ pub fn sliding_attacks(sq: Square, occupied: Bitboard, deltas: &[(i8, i8)]) -> B
     for (df, dr) in deltas {
         let mut cf = f + df;
         let mut cr = r + dr;
-        while cf >= 0 && cf < 8 && cr >= 0 && cr < 8 {
+        while (0..8).contains(&cf) && (0..8).contains(&cr) {
             let bit = 1u64 << (cr * 8 + cf);
             attacks |= bit;
             if occupied & bit != 0 {

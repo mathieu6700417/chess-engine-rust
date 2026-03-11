@@ -195,6 +195,7 @@ pub struct MovePicker<'a> {
 
 impl<'a> MovePicker<'a> {
     /// Create a MovePicker for normal search.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         pos: &Position,
         tt_move: Move,
@@ -417,13 +418,11 @@ impl<'a> MovePicker<'a> {
                         } else {
                             self.bad_captures.push(ext);
                         }
+                    } else if self.skip_quiet_moves {
+                        self.stage = Stage::BadCapture;
                     } else {
-                        if self.skip_quiet_moves {
-                            self.stage = Stage::BadCapture;
-                        } else {
-                            self.refutation_cur = 0;
-                            self.stage = Stage::Refutation;
-                        }
+                        self.refutation_cur = 0;
+                        self.stage = Stage::Refutation;
                     }
                 }
 

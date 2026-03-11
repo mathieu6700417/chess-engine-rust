@@ -295,12 +295,12 @@ fn main() {
                         "hash" => {
                             engine.wait_for_search();
                             if let Ok(mb) = value.parse::<usize>() {
-                                engine.tt = Arc::new(TranspositionTable::new(mb.max(1).min(4096)));
+                                engine.tt = Arc::new(TranspositionTable::new(mb.clamp(1, 4096)));
                             }
                         }
                         "threads" => {
                             if let Ok(n) = value.parse::<usize>() {
-                                engine.num_threads = n.max(1).min(1024);
+                                engine.num_threads = n.clamp(1, 1024);
                             }
                         }
                         "ownbook" => {

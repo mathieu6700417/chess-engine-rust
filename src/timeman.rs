@@ -32,8 +32,8 @@ impl TimeManager {
             5051
         };
 
-        let time_left = ((time_left_ms + (increment_ms * (centi_mtg as i64 - 100)
-            - overhead_ms * (200 + centi_mtg as i64)) / 100)).max(1);
+        let time_left = (time_left_ms + (increment_ms * (centi_mtg as i64 - 100)
+            - overhead_ms * (200 + centi_mtg as i64)) / 100).max(1);
 
         let (opt_scale, max_scale) = if moves_to_go.is_some() {
             let opt = ((0.88 + ply as f64 / 116.4) / (centi_mtg as f64 / 100.0))

@@ -38,6 +38,7 @@ const STACK_SIZE: usize = MAX_PLY as usize + SS_OFFSET + 4;
 // Stored in 1/1024 units for integer arithmetic (matching the adjustment convention).
 static mut LMR_REDUCTIONS: [[i32; LMR_TABLE_SIZE]; LMR_TABLE_SIZE] = [[0; LMR_TABLE_SIZE]; LMR_TABLE_SIZE];
 
+#[allow(clippy::needless_range_loop)]
 pub fn init_reductions() {
     unsafe {
         for d in 1..LMR_TABLE_SIZE {
@@ -137,6 +138,12 @@ unsafe fn alloc_filled_box<T>(val: i32) -> Box<T> {
         slice.fill(val);
     }
     Box::from_raw(ptr as *mut T)
+}
+
+impl Default for SearchTables {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl SearchTables {
@@ -247,6 +254,12 @@ pub struct SearchInfo {
     tm_total_best_move_changes: f64,
     tm_iter_best_move_changes: f64,
     tm_nodes_best_move: u64,
+}
+
+impl Default for SearchInfo {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl SearchInfo {
@@ -520,6 +533,7 @@ fn update_low_ply_history(tables: &mut SearchTables, ply: i32, m: Move, bonus: i
 }
 
 /// Update all history tables on beta cutoff
+#[allow(clippy::too_many_arguments)]
 fn update_all_stats(
     tables: &mut SearchTables,
     stack: &[StackEntry],
@@ -819,10 +833,8 @@ fn search(
     }
 
     info.nodes += 1;
-    if info.nodes % NODE_CHECK_INTERVAL == 0 {
-        if info.check_time() {
-            info.set_stop();
-        }
+    if info.nodes % NODE_CHECK_INTERVAL == 0 && info.check_time() {
+        info.set_stop();
     }
     if info.should_stop() {
         return VALUE_ZERO;
@@ -847,10 +859,8 @@ fn search(
     if !root_node {
         let state = pos.state();
         // 50-move rule: draw if rule50 >= 100 and not mated
-        if state.rule50 >= 100 {
-            if !in_check {
-                return VALUE_DRAW;
-            }
+        if state.rule50 >= 100 && !in_check {
+            return VALUE_DRAW;
             // In check with rule50 >= 100: draw only if there's a legal move
             // (if no legal move, it's checkmate which overrides 50-move rule)
         }
@@ -895,7 +905,7 @@ fn search(
     };
     let tt_depth = if let Some(ref e) = tt_entry_opt { e.depth() } else { -1 };
     let tt_bound = if let Some(ref e) = tt_entry_opt { e.bound() } else { Bound::None };
-    let tt_pv = pv_node || (tt_hit && tt_entry_opt.as_ref().map_or(false, |e| e.is_pv()));
+    let tt_pv = pv_node || (tt_hit && tt_entry_opt.as_ref().is_some_and(|e| e.is_pv()));
     let tt_capture = tt_move != Move::NONE && is_capture(pos, tt_move);
 
     // TT cutoff (non-PV nodes only)
@@ -1270,7 +1280,7 @@ fn search(
             // Late move pruning (quiets)
             if !is_cap
                 && !gives_ck
-                && move_count as i32 >= (3 + depth * depth) / (2 - improving as i32)
+                && move_count >= (3 + depth * depth) / (2 - improving as i32)
             {
                 mp.skip_quiets();
                 continue;
@@ -1584,6 +1594,7 @@ fn search(
 // Quiescence search
 // ---------------------------------------------------------------------------
 
+#[allow(clippy::too_many_arguments)]
 fn quiescence(
     pos: &mut Position,
     info: &mut SearchInfo,
@@ -1596,10 +1607,8 @@ fn quiescence(
     qs_depth: i32, // 0 = try captures+checks, <0 = captures only
 ) -> Value {
     info.nodes += 1;
-    if info.nodes % NODE_CHECK_INTERVAL == 0 {
-        if info.check_time() {
-            info.set_stop();
-        }
+    if info.nodes % NODE_CHECK_INTERVAL == 0 && info.check_time() {
+        info.set_stop();
     }
     if info.should_stop() {
         return VALUE_ZERO;

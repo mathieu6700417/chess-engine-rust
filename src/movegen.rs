@@ -39,6 +39,7 @@ fn generate_pawn_moves(
     let enemies = pos.pieces_by_color(them);
 
     // Direction helpers based on color
+    #[allow(clippy::type_complexity)]
     let (shift_up, shift_up_right, shift_up_left): (
         fn(Bitboard) -> Bitboard,
         fn(Bitboard) -> Bitboard,

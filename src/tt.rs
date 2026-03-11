@@ -56,6 +56,7 @@ impl TTEntry {
         Move(self.move16)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn save(&mut self, k: Key, v: Value, pv: bool, b: Bound, d: Depth, m: Move, ev: Value, gen: u8) {
         let k16 = k as u16;
 
@@ -78,7 +79,7 @@ impl TTEntry {
 }
 
 pub fn relative_age(current_gen: u8, entry_gen_bound: u8) -> u8 {
-    ((GENERATION_CYCLE as u16 + current_gen as u16 - entry_gen_bound as u16) as u8) & GENERATION_MASK
+    ((GENERATION_CYCLE + current_gen as u16 - entry_gen_bound as u16) as u8) & GENERATION_MASK
 }
 
 #[derive(Clone)]
@@ -154,6 +155,7 @@ impl TranspositionTable {
     }
 
     /// Store an entry in the TT. Takes `&self` for concurrent access.
+    #[allow(clippy::too_many_arguments)]
     pub fn store(&self, key: Key, value: Value, pv: bool, bound: Bound, depth: Depth, m: Move, eval: Value) {
         let idx = self.cluster_index(key);
         let key16 = key as u16;

@@ -15,9 +15,9 @@ STOCKFISH_PATH = "/opt/homebrew/bin/stockfish"
 
 TIME_LIMIT = 1.0
 INCREMENT = 0.05
-GAMES_PER_LEVEL = 20
+GAMES_PER_LEVEL = 100
 
-LEVELS = [2200, 2400, 2600, 2800, 3000]
+LEVELS = [2800]
 
 
 def play_game(engine, stockfish, engine_is_white):

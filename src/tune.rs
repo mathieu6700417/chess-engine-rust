@@ -233,11 +233,11 @@ impl EvalParams {
             [ -67,-69, -27,-50,   4,-51,  37, 12],
             [-201,-100,-83,-88, -56,-56, -26,-17],
         ];
-        for rank in 0..8 {
+        for (rank, row) in knight_bonus.iter().enumerate() {
             for ed in 0..4 {
                 let idx = IDX_KNIGHT_PSQT + (rank * 4 + ed) * 2;
-                p[idx] = knight_bonus[rank][ed * 2] as f64;
-                p[idx + 1] = knight_bonus[rank][ed * 2 + 1] as f64;
+                p[idx] = row[ed * 2] as f64;
+                p[idx + 1] = row[ed * 2 + 1] as f64;
             }
         }
 
@@ -252,11 +252,11 @@ impl EvalParams {
             [-17,-31, -14,-20,   5, -1,   0,  1],
             [-48,-46,   1,-42, -14,-37, -23,-24],
         ];
-        for rank in 0..8 {
+        for (rank, row) in bishop_bonus.iter().enumerate() {
             for ed in 0..4 {
                 let idx = IDX_BISHOP_PSQT + (rank * 4 + ed) * 2;
-                p[idx] = bishop_bonus[rank][ed * 2] as f64;
-                p[idx + 1] = bishop_bonus[rank][ed * 2 + 1] as f64;
+                p[idx] = row[ed * 2] as f64;
+                p[idx + 1] = row[ed * 2 + 1] as f64;
             }
         }
 
@@ -271,11 +271,11 @@ impl EvalParams {
             [ -2,  4,  12,  5,  16, 20,  18, -5],
             [-17, 18, -19,  0,  -1, 19,   9, 13],
         ];
-        for rank in 0..8 {
+        for (rank, row) in rook_bonus.iter().enumerate() {
             for ed in 0..4 {
                 let idx = IDX_ROOK_PSQT + (rank * 4 + ed) * 2;
-                p[idx] = rook_bonus[rank][ed * 2] as f64;
-                p[idx + 1] = rook_bonus[rank][ed * 2 + 1] as f64;
+                p[idx] = row[ed * 2] as f64;
+                p[idx + 1] = row[ed * 2 + 1] as f64;
             }
         }
 
@@ -290,11 +290,11 @@ impl EvalParams {
             [ -5,-50,   6,-27,  10,-24,   8, -8],
             [ -2,-75,  -2,-52,   1,-43,  -2,-36],
         ];
-        for rank in 0..8 {
+        for (rank, row) in queen_bonus.iter().enumerate() {
             for ed in 0..4 {
                 let idx = IDX_QUEEN_PSQT + (rank * 4 + ed) * 2;
-                p[idx] = queen_bonus[rank][ed * 2] as f64;
-                p[idx + 1] = queen_bonus[rank][ed * 2 + 1] as f64;
+                p[idx] = row[ed * 2] as f64;
+                p[idx + 1] = row[ed * 2 + 1] as f64;
             }
         }
 
@@ -309,11 +309,11 @@ impl EvalParams {
             [ 88, 47, 120,121,  65,116,  33,131],
             [ 59, 11,  89, 59,  45, 73,  -1, 78],
         ];
-        for rank in 0..8 {
+        for (rank, row) in king_bonus.iter().enumerate() {
             for ed in 0..4 {
                 let idx = IDX_KING_PSQT + (rank * 4 + ed) * 2;
-                p[idx] = king_bonus[rank][ed * 2] as f64;
-                p[idx + 1] = king_bonus[rank][ed * 2 + 1] as f64;
+                p[idx] = row[ed * 2] as f64;
+                p[idx + 1] = row[ed * 2 + 1] as f64;
             }
         }
 
@@ -326,11 +326,11 @@ impl EvalParams {
             [  5, 28,-12, 20, -7, 21, 22, 28, -8, 30, -5,  7,-15,  6, -8, 13],
             [ -7,  0,  7,-11, -3, 12,-13, 21,  5, 25,-16, 19, 10,  4, -8,  7],
         ];
-        for rank_idx in 0..6 {
+        for (rank_idx, row) in pawn_bonus.iter().enumerate() {
             for file in 0..8 {
                 let idx = IDX_PAWN_PSQT + (rank_idx * 8 + file) * 2;
-                p[idx] = pawn_bonus[rank_idx][file * 2] as f64;
-                p[idx + 1] = pawn_bonus[rank_idx][file * 2 + 1] as f64;
+                p[idx] = row[file * 2] as f64;
+                p[idx + 1] = row[file * 2 + 1] as f64;
             }
         }
 
@@ -518,6 +518,10 @@ impl EvalParams {
 
     pub fn len(&self) -> usize {
         self.params.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.params.is_empty()
     }
 
     /// Get a Score (mg, eg) from a pair of params at idx

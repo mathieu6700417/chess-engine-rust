@@ -112,7 +112,7 @@ fn find_optimal_k(entries: &[TuneEntry]) -> f64 {
 // ============================================================================
 
 fn load_epd(path: &str) -> Vec<TuneEntry> {
-    let file = fs::File::open(path).expect(&format!("Cannot open EPD file: {}", path));
+    let file = fs::File::open(path).unwrap_or_else(|_| panic!("Cannot open EPD file: {}", path));
     let reader = BufReader::new(file);
     let mut entries = Vec::new();
 
@@ -124,9 +124,9 @@ fn load_epd(path: &str) -> Vec<TuneEntry> {
         }
 
         // Try to parse result
-        let result = if let Some(r) = parse_result_c9(&line) {
+        let result = if let Some(r) = parse_result_c9(line) {
             r
-        } else if let Some(r) = parse_result_bracket(&line) {
+        } else if let Some(r) = parse_result_bracket(line) {
             r
         } else {
             eprintln!("WARNING: Cannot parse result from line: {}", line);
@@ -134,7 +134,7 @@ fn load_epd(path: &str) -> Vec<TuneEntry> {
         };
 
         // Extract FEN (first 4-6 space-separated tokens before c9 or [)
-        let fen = extract_fen(&line);
+        let fen = extract_fen(line);
         if fen.is_empty() {
             continue;
         }
@@ -278,6 +278,7 @@ fn coordinate_descent(
         improved_count = 0;
         let epoch_start = Instant::now();
 
+        #[allow(clippy::needless_range_loop)]
         for i in 0..n {
             let current = best_params.get(i);
             let delta = deltas[i];
@@ -356,10 +357,10 @@ fn is_fixed_param(idx: usize) -> bool {
     }
 
     // Threat by minor/rook for NoPieceType (idx 0) and King (idx 6) are always 0
-    if idx >= IDX_THREAT_BY_MINOR && idx < IDX_THREAT_BY_MINOR + 2 { return true; }
-    if idx >= IDX_THREAT_BY_MINOR + 12 && idx < IDX_THREAT_BY_MINOR + 14 { return true; }
-    if idx >= IDX_THREAT_BY_ROOK && idx < IDX_THREAT_BY_ROOK + 2 { return true; }
-    if idx >= IDX_THREAT_BY_ROOK + 12 && idx < IDX_THREAT_BY_ROOK + 14 { return true; }
+    if (IDX_THREAT_BY_MINOR..IDX_THREAT_BY_MINOR + 2).contains(&idx) { return true; }
+    if (IDX_THREAT_BY_MINOR + 12..IDX_THREAT_BY_MINOR + 14).contains(&idx) { return true; }
+    if (IDX_THREAT_BY_ROOK..IDX_THREAT_BY_ROOK + 2).contains(&idx) { return true; }
+    if (IDX_THREAT_BY_ROOK + 12..IDX_THREAT_BY_ROOK + 14).contains(&idx) { return true; }
 
     // Connected rank 0 and 7 are always 0
     if idx == IDX_CONNECTED || idx == IDX_CONNECTED + 7 { return true; }
@@ -577,7 +578,7 @@ fn psq_score_params(pos: &Position, params: &EvalParams) -> (i32, i32) {
             }
             PieceType::Pawn => {
                 // rank 0 and 7 unused; ranks 1-6 map to pawn_bonus indices 0-5
-                if rank >= 1 && rank <= 6 {
+                if (1..=6).contains(&rank) {
                     let rank_idx = rank - 1;
                     let idx = IDX_PAWN_PSQT + (rank_idx * 8 + file as usize) * 2;
                     mg += sign * p[idx] as i32;
@@ -1627,10 +1628,10 @@ fn main() {
     let defaults = EvalParams::from_defaults();
     let names = EvalParams::param_names();
     let mut changes: Vec<(String, f64, f64)> = Vec::new();
-    for i in 0..params.len() {
+    for (i, name) in names.iter().enumerate().take(params.len()) {
         let d = (params.get(i) - defaults.get(i)).abs();
         if d > 0.5 {
-            changes.push((names[i].clone(), defaults.get(i), params.get(i)));
+            changes.push((name.clone(), defaults.get(i), params.get(i)));
         }
     }
     changes.sort_by(|a, b| {

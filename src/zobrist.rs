@@ -14,13 +14,13 @@ pub struct Zobrist {
 
 const PRNG_SEED: u64 = 1070372;
 
-struct PRNG {
+struct Prng {
     state: u64,
 }
 
-impl PRNG {
+impl Prng {
     fn new(seed: u64) -> Self {
-        PRNG { state: seed }
+        Prng { state: seed }
     }
 
     fn next(&mut self) -> u64 {
@@ -37,7 +37,7 @@ impl PRNG {
 
 impl Zobrist {
     pub fn new() -> Self {
-        let mut rng = PRNG::new(PRNG_SEED);
+        let mut rng = Prng::new(PRNG_SEED);
         let mut z = Zobrist {
             psq: [[0; 64]; 16],
             enpassant: [0; 8],

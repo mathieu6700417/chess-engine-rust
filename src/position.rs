@@ -111,49 +111,25 @@ pub fn init_position(zobrist: &Zobrist) {
 
                     let mut i = cuckoo_h1(key);
                     unsafe {
-                        loop {
+                        let mut cur_key = key;
+                        let mut cur_mv = mv;
+                        // Cuckoo insertion with eviction chain (bounded like Stockfish)
+                        for _ in 0..100 {
                             let tmp_key = CUCKOO_KEYS[i];
                             let tmp_mv = CUCKOO_MOVES[i];
-                            CUCKOO_KEYS[i] = key;
-                            CUCKOO_MOVES[i] = mv;
+                            CUCKOO_KEYS[i] = cur_key;
+                            CUCKOO_MOVES[i] = cur_mv;
                             if tmp_key == 0 {
                                 break;
                             }
                             // Evicted entry, try alternate slot
-                            let key2 = tmp_key;
-                            let mv2 = tmp_mv;
-                            i = if i == cuckoo_h1(key2) {
-                                cuckoo_h2(key2)
+                            i = if i == cuckoo_h1(tmp_key) {
+                                cuckoo_h2(tmp_key)
                             } else {
-                                cuckoo_h1(key2)
+                                cuckoo_h1(tmp_key)
                             };
-                            // Continue the loop to insert evicted entry
-                            let tmp_key2 = CUCKOO_KEYS[i];
-                            let tmp_mv2 = CUCKOO_MOVES[i];
-                            CUCKOO_KEYS[i] = key2;
-                            CUCKOO_MOVES[i] = mv2;
-                            if tmp_key2 == 0 {
-                                break;
-                            }
-                            // Keep going with newly evicted entry
-                            let key3 = tmp_key2;
-                            let _mv3 = tmp_mv2;
-                            i = if i == cuckoo_h1(key3) {
-                                cuckoo_h2(key3)
-                            } else {
-                                cuckoo_h1(key3)
-                            };
-                            // Store key3/mv3
-                            let tmp_key3 = CUCKOO_KEYS[i];
-                            let _tmp_mv3 = CUCKOO_MOVES[i];
-                            CUCKOO_KEYS[i] = key3;
-                            CUCKOO_MOVES[i] = _mv3;
-                            if tmp_key3 == 0 {
-                                break;
-                            }
-                            // This should eventually terminate since the table is large enough
-                            // In practice, Stockfish has a bounded loop
-                            break;
+                            cur_key = tmp_key;
+                            cur_mv = tmp_mv;
                         }
                     }
                 }
@@ -180,6 +156,12 @@ pub struct Position {
     pub game_ply: i32,
     pub states: Vec<StateInfo>,
     pub zobrist: Zobrist,
+}
+
+impl Default for Position {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Position {

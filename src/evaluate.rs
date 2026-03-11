@@ -17,7 +17,7 @@ use crate::types::*;
 
 const PAWN_HASH_SIZE: usize = 131072; // 2^17
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct PawnHashEntry {
     key: Key,
     score: Score,
@@ -26,20 +26,6 @@ struct PawnHashEntry {
     pawn_attacks_2: [Bitboard; 2],
     pawn_span: [Bitboard; 2],
     blocked_count: i32,
-}
-
-impl Default for PawnHashEntry {
-    fn default() -> Self {
-        PawnHashEntry {
-            key: 0,
-            score: 0,
-            passed_pawns: [0; 2],
-            pawn_attacks: [0; 2],
-            pawn_attacks_2: [0; 2],
-            pawn_span: [0; 2],
-            blocked_count: 0,
-        }
-    }
 }
 
 // SAFETY: Single-threaded engine. UnsafeCell avoids Mutex overhead.
@@ -134,7 +120,7 @@ const KING_FLANK: [Bitboard; 8] = [
 // ============================================================================
 
 const fn make_score_const(mg: i16, eg: i16) -> Score {
-    ((eg as u16 as u32) << 16) as i32 + mg as i16 as i32
+    ((eg as u16 as u32) << 16) as i32 + mg as i32
 }
 
 // Shorthand
@@ -1754,15 +1740,14 @@ fn winnable(
     let npm_strong = pos.state().non_pawn_material[strong_side as usize];
     let npm_weak = pos.state().non_pawn_material[weak_side as usize];
 
-    if sf == SCALE_FACTOR_NORMAL && strong_pawns == 0 {
-        if npm_strong - npm_weak <= PIECE_VALUE_MG[PieceType::Bishop as usize] {
+    if sf == SCALE_FACTOR_NORMAL && strong_pawns == 0
+        && npm_strong - npm_weak <= PIECE_VALUE_MG[PieceType::Bishop as usize] {
             if npm_strong < PIECE_VALUE_MG[PieceType::Rook as usize] {
                 sf = SCALE_FACTOR_DRAW;
             } else if npm_weak <= PIECE_VALUE_MG[PieceType::Bishop as usize] {
                 sf = 4;
             } else {
                 sf = 14;
-            }
         }
     }
 
@@ -1826,11 +1811,10 @@ fn winnable(
         sf = sf.min(36 + 7 * strong_pawns);
     }
 
-    sf = sf.max(0).min(128);
+    sf = sf.clamp(0, 128);
 
     // Tapered eval
-    let v = (mg * phase + eg * (128 - phase) * sf / 64) / 128;
-    v
+    (mg * phase + eg * (128 - phase) * sf / 64) / 128
 }
 
 // ============================================================================
@@ -2000,17 +1984,15 @@ fn evaluate_krkp(pos: &crate::position::Position, strong: Color) -> Option<Value
 
     // If strong king is closer to promotion square and pawn isn't too advanced, winning
     // If pawn is very advanced and weak king protects, it's drawish
-    let result: Value;
-
-    if pawn_rank <= 3 || strong_king_dist <= weak_king_dist {
+    let result: Value = if pawn_rank <= 3 || strong_king_dist <= weak_king_dist {
         // Strong side should win
-        result = PIECE_VALUE_EG[PieceType::Rook as usize]
+        PIECE_VALUE_EG[PieceType::Rook as usize]
             - square_distance(strong_king, pawn_sq) as Value * 5
-            + push_to_edge(weak_king) / 4;
+            + push_to_edge(weak_king) / 4
     } else {
         // Pawn is advanced, may draw
-        result = 80 - 8 * square_distance(strong_king, pawn_sq) as Value;
-    }
+        80 - 8 * square_distance(strong_king, pawn_sq) as Value
+    };
 
     if pos.side_to_move == strong {
         Some(result)
@@ -2062,7 +2044,7 @@ fn evaluate_krkn(pos: &crate::position::Position, strong: Color) -> Option<Value
 
     // Knight on edge is worse for defender
     let knight_edge = edge_distance(knight_sq.file()).min(
-        edge_distance(knight_sq.rank() as u8 % 8),
+        edge_distance(knight_sq.rank() % 8),
     );
 
     let result = push_to_edge(weak_king) + push_close(pos.king_square(strong), weak_king)

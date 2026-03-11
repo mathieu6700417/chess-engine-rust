@@ -56,6 +56,44 @@ pub fn clear_pawn_hash() {
 }
 
 // ============================================================================
+// Eval Cache (full evaluation hash)
+// ============================================================================
+
+const EVAL_HASH_SIZE: usize = 131072; // 2^17
+
+#[derive(Clone, Copy, Default)]
+struct EvalHashEntry {
+    key: Key,
+    value: Value,
+}
+
+struct EvalTable(UnsafeCell<Vec<EvalHashEntry>>);
+unsafe impl Sync for EvalTable {}
+
+static EVAL_TABLE: OnceLock<EvalTable> = OnceLock::new();
+
+fn eval_table() -> &'static [EvalHashEntry] {
+    let et = EVAL_TABLE.get_or_init(|| {
+        EvalTable(UnsafeCell::new(vec![EvalHashEntry::default(); EVAL_HASH_SIZE]))
+    });
+    unsafe { &*et.0.get() }
+}
+
+fn eval_table_mut() -> &'static mut [EvalHashEntry] {
+    let et = EVAL_TABLE.get_or_init(|| {
+        EvalTable(UnsafeCell::new(vec![EvalHashEntry::default(); EVAL_HASH_SIZE]))
+    });
+    unsafe { &mut *et.0.get() }
+}
+
+pub fn clear_eval_hash() {
+    let table = eval_table_mut();
+    for entry in table.iter_mut() {
+        *entry = EvalHashEntry::default();
+    }
+}
+
+// ============================================================================
 // Constants
 // ============================================================================
 
@@ -207,8 +245,8 @@ const PAWN_BONUS: [[Score; 8]; 8] = [
 // We'll compute PSQ at runtime via a lazy init since const fn limitations
 // make it hard to do complex const init.
 
-struct PsqTable {
-    table: [[Score; 64]; 16], // indexed by Piece
+pub struct PsqTable {
+    pub table: [[Score; 64]; 16], // indexed by Piece
 }
 
 impl PsqTable {
@@ -261,22 +299,10 @@ impl PsqTable {
     }
 }
 
-fn psq_score(pos: &crate::position::Position) -> Score {
-    let psq = psq_table();
-    let mut score: Score = 0;
-    for sq_idx in 0..64u8 {
-        let pc = pos.piece_on(Square::new(sq_idx));
-        if pc != Piece::NoPiece {
-            score += psq.table[pc as usize][sq_idx as usize];
-        }
-    }
-    score
-}
-
 // Lazy static PSQ table
 static PSQ_TABLE: OnceLock<PsqTable> = OnceLock::new();
 
-fn psq_table() -> &'static PsqTable {
+pub fn psq_table() -> &'static PsqTable {
     PSQ_TABLE.get_or_init(PsqTable::new)
 }
 
@@ -2310,12 +2336,22 @@ pub fn evaluate(pos: &crate::position::Position) -> Value {
         return v;
     }
 
+    // Probe eval cache (stores value before rule50 dampening)
+    let eval_key = pos.state().key;
+    let eval_idx = (eval_key as usize) & (EVAL_HASH_SIZE - 1);
+    {
+        let entry = &eval_table()[eval_idx];
+        if entry.key == eval_key {
+            return entry.value * (100 - pos.state().rule50) / 100;
+        }
+    }
+
     // Compute non-pawn material if not already set
     let npm_w = compute_npm(pos, Color::White);
     let npm_b = compute_npm(pos, Color::Black);
 
     // 1. PSQ score + imbalance
-    let mut score = psq_score(pos) + imbalance_total(pos);
+    let mut score = pos.state().psq_score + imbalance_total(pos);
 
     // 2. Phase
     let phase = compute_phase(npm_w, npm_b);
@@ -2333,6 +2369,10 @@ pub fn evaluate(pos: &crate::position::Position) -> Value {
         v = (v / 16) * 16;
         v = if pos.side_to_move == Color::White { v } else { -v };
         v += TEMPO;
+        // Store in eval cache (before rule50 dampening)
+        let entry = &mut eval_table_mut()[eval_idx];
+        entry.key = eval_key;
+        entry.value = v;
         v = v * (100 - pos.state().rule50) / 100;
         return v;
     }
@@ -2376,6 +2416,11 @@ pub fn evaluate(pos: &crate::position::Position) -> Value {
     v = if pos.side_to_move == Color::White { v } else { -v };
     v += TEMPO;
 
+    // Store in eval cache (before rule50 dampening)
+    let entry = &mut eval_table_mut()[eval_idx];
+    entry.key = eval_key;
+    entry.value = v;
+
     // 13. 50-move dampening
     v = v * (100 - pos.state().rule50) / 100;
 
@@ -2385,7 +2430,7 @@ pub fn evaluate(pos: &crate::position::Position) -> Value {
 pub fn evaluate_debug(pos: &crate::position::Position) -> String {
     let npm_w = compute_npm(pos, Color::White);
     let npm_b = compute_npm(pos, Color::Black);
-    let psq = psq_score(pos);
+    let psq = pos.state().psq_score;
     let imb = imbalance_total(pos);
     let pawn_info = evaluate_pawns(pos);
     let phase = compute_phase(npm_w, npm_b);

@@ -104,6 +104,13 @@ pub struct Magic {
     pub offset: usize,
 }
 
+impl Magic {
+    #[inline(always)]
+    pub fn index(&self, occupied: Bitboard) -> usize {
+        ((occupied & self.mask).wrapping_mul(self.magic) >> self.shift) as usize
+    }
+}
+
 // Precalculated tables (to be initialized at startup)
 pub static mut SQUARE_DISTANCE: [[u8; 64]; 64] = [[0; 64]; 64];
 pub static mut BETWEEN_BB: [[Bitboard; 64]; 64] = [[0; 64]; 64];
@@ -120,73 +127,12 @@ static mut ROOK_MAGICS: [Magic; 64] = {
     const EMPTY: Magic = Magic { mask: 0, magic: 0, shift: 0, offset: 0 };
     [EMPTY; 64]
 };
-// Bishop needs up to 1<<9 = 512 entries per square, total ~5248
-// Rook needs up to 1<<12 = 4096 entries per square, total ~102400
+// Plain magics: each square gets 1<<popcount(mask) entries
+// Bishop max popcount=9 → 4*512 + 24*128 + 24*32 + 12*64 = sum ≤ 5248
+// Rook max popcount=12 → 4*4096 + 24*2048 + 24*1024 + 12*2048 ≤ 102400
 static mut BISHOP_TABLE: [Bitboard; 0x1480] = [0; 0x1480];
 static mut ROOK_TABLE: [Bitboard; 0x19000] = [0; 0x19000];
 
-// Precomputed magic numbers from Stockfish
-const ROOK_MAGICS_NUMBERS: [u64; 64] = [
-    0x8a80104000800020, 0x140002000100040, 0x2801880a0017001, 0x100081001000420,
-    0x200020010080420, 0x3001c0002010008, 0x8480008002000100, 0x2080088004402900,
-    0x800098204000, 0x2024401000200040, 0x100802000801000, 0x120800800801000,
-    0x208808088000400, 0x2802200800400, 0x2200800100020080, 0x801000060821100,
-    0x80044006422000, 0x100808020004000, 0x12108a0010204200, 0x140848010000802,
-    0x481828014002800, 0x8094004002004100, 0x4010040010010802, 0x20008806104,
-    0x100400080208000, 0x2040002120081000, 0x21200680100081, 0x20100080080080,
-    0x2000a00200410, 0x20080800400, 0x80088400100102, 0x80004600042881,
-    0x4040008040800020, 0x440003000200801, 0x4200011004500, 0x188020010100100,
-    0x14800401802800, 0x2080040080800200, 0x124080204001001, 0x200046502000484,
-    0x480400080088020, 0x1000422010034000, 0x30200100110040, 0x100021010009,
-    0x2002080100110004, 0x202008004008002, 0x20020004010100, 0x2048440040820001,
-    0x101002200408200, 0x40802000401080, 0x4008142004410100, 0x2060820c0120200,
-    0x1001004080100, 0x20c020080040080, 0x2935610830022400, 0x44440041009200,
-    0x280001040802101, 0x2100190040002085, 0x80c0084100102001, 0x4024081001000421,
-    0x20030a0244872, 0x12001008414402, 0x2006104900a0804, 0x1004081002402,
-];
-
-const BISHOP_MAGICS_NUMBERS: [u64; 64] = [
-    0x89a1121896040240, 0x2004844802002010, 0x2068080051921000, 0x62880a0220200808,
-    0x4042004000000, 0x100822020200011, 0xc00444222012000a, 0x28808801216001,
-    0x400492088408100, 0x201c401040c0084, 0x840800910a0010, 0x82080240060,
-    0x2000840504006000, 0x30010c4108405004, 0x1008005410080802, 0x8144042209100900,
-    0x208081020014400, 0x4800201208ca00, 0xf18140408012008, 0x1004002802102001,
-    0x841000820080811, 0x40200200a42008, 0x800054042000, 0x88010400410c9000,
-    0x520040470104290, 0x1004040051500081, 0x2002081833080021, 0x400c00c010142,
-    0x941408200c002000, 0x658810000806011, 0x188071040440a00, 0x4800000a02011c08,
-    0x104c008080b40200, 0x209002050a040200, 0x2188028000450021, 0x1002021408010,
-    0x84110100810400, 0x30800908100c, 0xc002204018004, 0x2001100000840,
-    0x9220082001020040, 0x2004810502020, 0x40100100200a084, 0x100091008020a004,
-    0x80004000200201, 0x3000004404080a, 0x4000800020a00, 0x2000100082000408,
-    0x1000082004100, 0x20800c2080082, 0x891100202001028, 0x5408a00000090,
-    0x2010008040080, 0x40204000808000, 0x4102000400090020, 0x2048a040200012,
-    0x102001004400810, 0x20800800600080, 0x48010082440180, 0x4031004040400,
-    0x8000010010a000, 0x8000010008400, 0x21082c00a03000, 0x108420100010,
-];
-
-// Number of relevant bits for each square for rook
-const ROOK_BITS: [u32; 64] = [
-    12, 11, 11, 11, 11, 11, 11, 12,
-    11, 10, 10, 10, 10, 10, 10, 11,
-    11, 10, 10, 10, 10, 10, 10, 11,
-    11, 10, 10, 10, 10, 10, 10, 11,
-    11, 10, 10, 10, 10, 10, 10, 11,
-    11, 10, 10, 10, 10, 10, 10, 11,
-    11, 10, 10, 10, 10, 10, 10, 11,
-    12, 11, 11, 11, 11, 11, 11, 12,
-];
-
-// Number of relevant bits for each square for bishop
-const BISHOP_BITS: [u32; 64] = [
-    6, 5, 5, 5, 5, 5, 5, 6,
-    5, 5, 5, 5, 5, 5, 5, 5,
-    5, 5, 7, 7, 7, 7, 5, 5,
-    5, 5, 7, 9, 9, 7, 5, 5,
-    5, 5, 7, 9, 9, 7, 5, 5,
-    5, 5, 7, 7, 7, 7, 5, 5,
-    5, 5, 5, 5, 5, 5, 5, 5,
-    6, 5, 5, 5, 5, 5, 5, 6,
-];
 
 pub fn init() {
     // Initialize SQUARE_DISTANCE
@@ -350,14 +296,10 @@ pub fn init() {
     // Initialize magic bitboard tables for bishops and rooks
     init_magics(
         &[(1i8, 1i8), (1, -1), (-1, 1), (-1, -1)],
-        &BISHOP_MAGICS_NUMBERS,
-        &BISHOP_BITS,
         true,
     );
     init_magics(
         &[(1i8, 0i8), (-1, 0), (0, 1), (0, -1)],
-        &ROOK_MAGICS_NUMBERS,
-        &ROOK_BITS,
         false,
     );
 }
@@ -411,17 +353,63 @@ fn enumerate_occupancies(mask: Bitboard) -> Vec<Bitboard> {
     result
 }
 
+fn sparse_rand(state: &mut u64) -> u64 {
+    // Generate sparse random number (few bits set) - good for magic candidates
+    fn next(s: &mut u64) -> u64 {
+        *s ^= *s >> 12;
+        *s ^= *s << 25;
+        *s ^= *s >> 27;
+        s.wrapping_mul(2685821657736338717)
+    }
+    next(state) & next(state) & next(state)
+}
+
+fn find_magic(sq: u8, is_bishop: bool, deltas: &[(i8, i8)]) -> (u64, u32) {
+    let mask = if is_bishop { bishop_mask(sq) } else { rook_mask(sq) };
+    let bits = popcount(mask);
+    let shift = 64 - bits;
+    let n = 1usize << bits;
+    let occupancies = enumerate_occupancies(mask);
+    let attacks: Vec<Bitboard> = occupancies.iter()
+        .map(|&occ| sliding_attacks(Square::new(sq), occ, deltas))
+        .collect();
+
+    let mut rng_state = (sq as u64 + 1).wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+
+    loop {
+        let magic = sparse_rand(&mut rng_state);
+        if popcount((mask.wrapping_mul(magic)) >> 56) < 6 {
+            continue;
+        }
+
+        let mut table = vec![0u64; n];
+        let mut used = vec![false; n];
+        let mut ok = true;
+        for i in 0..occupancies.len() {
+            let idx = ((occupancies[i].wrapping_mul(magic)) >> shift) as usize;
+            if !used[idx] {
+                used[idx] = true;
+                table[idx] = attacks[i];
+            } else if table[idx] != attacks[i] {
+                ok = false;
+                break;
+            }
+        }
+        if ok {
+            return (magic, shift);
+        }
+    }
+}
+
 fn init_magics(
     deltas: &[(i8, i8)],
-    magic_numbers: &[u64; 64],
-    bits: &[u32; 64],
     is_bishop: bool,
 ) {
     let mut offset = 0usize;
     for sq in 0..64u8 {
         let mask = if is_bishop { bishop_mask(sq) } else { rook_mask(sq) };
-        let magic_num = magic_numbers[sq as usize];
-        let shift = 64 - bits[sq as usize];
+        let bits = popcount(mask);
+        let (magic_num, shift) = find_magic(sq, is_bishop, deltas);
 
         unsafe {
             let m = if is_bishop {
@@ -435,10 +423,10 @@ fn init_magics(
             m.offset = offset;
         }
 
-        // Enumerate all occupancies for this mask
+        // Fill the attack table
         let occupancies = enumerate_occupancies(mask);
         for occ in &occupancies {
-            let index = (occ.wrapping_mul(magic_num) >> shift) as usize;
+            let index = ((occ.wrapping_mul(magic_num)) >> shift) as usize;
             let attacks = sliding_attacks(Square::new(sq), *occ, deltas);
             unsafe {
                 if is_bishop {
@@ -449,7 +437,7 @@ fn init_magics(
             }
         }
 
-        offset += 1 << bits[sq as usize];
+        offset += 1 << bits;
     }
 }
 
@@ -474,11 +462,17 @@ pub fn sliding_attacks(sq: Square, occupied: Bitboard, deltas: &[(i8, i8)]) -> B
 }
 
 pub fn bishop_attacks(sq: Square, occupied: Bitboard) -> Bitboard {
-    sliding_attacks(sq, occupied, &[(1, 1), (1, -1), (-1, 1), (-1, -1)])
+    unsafe {
+        let m = &BISHOP_MAGICS[sq as u8 as usize];
+        BISHOP_TABLE[m.offset + m.index(occupied)]
+    }
 }
 
 pub fn rook_attacks(sq: Square, occupied: Bitboard) -> Bitboard {
-    sliding_attacks(sq, occupied, &[(1, 0), (-1, 0), (0, 1), (0, -1)])
+    unsafe {
+        let m = &ROOK_MAGICS[sq as u8 as usize];
+        ROOK_TABLE[m.offset + m.index(occupied)]
+    }
 }
 
 pub fn queen_attacks(sq: Square, occupied: Bitboard) -> Bitboard {
@@ -538,4 +532,41 @@ pub fn passed_pawn_span(color: Color, sq: Square) -> Bitboard {
 pub fn adjacent_files_bb(sq: Square) -> Bitboard {
     let f = file_bb(sq);
     shift_east(f) | shift_west(f)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_magic_bishop_vs_sliding() {
+        init();
+        for sq in 0..64u8 {
+            let s = Square::new(sq);
+            // Test with empty board
+            let magic_result = bishop_attacks(s, 0);
+            let slow_result = sliding_attacks(s, 0, &[(1, 1), (1, -1), (-1, 1), (-1, -1)]);
+            assert_eq!(magic_result, slow_result, "Bishop mismatch on sq {} empty board", sq);
+            // Test with some occupancy
+            let occ = 0x00FF00FF00FF00FF;
+            let magic_result = bishop_attacks(s, occ);
+            let slow_result = sliding_attacks(s, occ, &[(1, 1), (1, -1), (-1, 1), (-1, -1)]);
+            assert_eq!(magic_result, slow_result, "Bishop mismatch on sq {} with occ", sq);
+        }
+    }
+
+    #[test]
+    fn test_magic_rook_vs_sliding() {
+        init();
+        for sq in 0..64u8 {
+            let s = Square::new(sq);
+            let magic_result = rook_attacks(s, 0);
+            let slow_result = sliding_attacks(s, 0, &[(1, 0), (-1, 0), (0, 1), (0, -1)]);
+            assert_eq!(magic_result, slow_result, "Rook mismatch on sq {} empty board", sq);
+            let occ = 0x00FF00FF00FF00FF;
+            let magic_result = rook_attacks(s, occ);
+            let slow_result = sliding_attacks(s, occ, &[(1, 0), (-1, 0), (0, 1), (0, -1)]);
+            assert_eq!(magic_result, slow_result, "Rook mismatch on sq {} with occ", sq);
+        }
+    }
 }

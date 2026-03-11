@@ -3,6 +3,7 @@
 
 use crate::types::*;
 use crate::bitboard;
+use crate::evaluate;
 use crate::zobrist::Zobrist;
 
 #[derive(Clone)]
@@ -24,6 +25,7 @@ pub struct StateInfo {
     pub pinners: [Bitboard; 2],
     pub check_squares: [Bitboard; 8],
     pub repetition: i32,
+    pub psq_score: Score,
 }
 
 impl Default for StateInfo {
@@ -45,6 +47,7 @@ impl Default for StateInfo {
             pinners: [0; 2],
             check_squares: [0; 8],
             repetition: 0,
+            psq_score: 0,
         }
     }
 }
@@ -166,6 +169,8 @@ impl Default for Position {
 
 impl Position {
     pub fn new() -> Self {
+        let mut states = Vec::with_capacity(512);
+        states.push(StateInfo::default());
         Position {
             board: [Piece::NoPiece; 64],
             by_type_bb: [0; 8],
@@ -173,7 +178,7 @@ impl Position {
             piece_count: [[0; 8]; 2],
             side_to_move: Color::White,
             game_ply: 0,
-            states: vec![StateInfo::default()],
+            states,
             zobrist: Zobrist::new(),
         }
     }
@@ -266,7 +271,8 @@ impl Position {
         self.by_type_bb = [0; 8];
         self.by_color_bb = [0; 2];
         self.piece_count = [[0; 8]; 2];
-        self.states = vec![StateInfo::default()];
+        self.states.clear();
+        self.states.push(StateInfo::default());
 
         let parts: Vec<&str> = fen.split_whitespace().collect();
         if parts.is_empty() { return; }
@@ -336,6 +342,7 @@ impl Position {
         self.compute_material_key();
         self.compute_non_pawn_material();
         self.compute_non_pawn_keys();
+        self.compute_psq_score();
 
         // Compute checkers
         let ksq = self.king_square(self.side_to_move);
@@ -413,6 +420,18 @@ impl Position {
             }
             self.state_mut().non_pawn_key[color as usize] = k;
         }
+    }
+
+    fn compute_psq_score(&mut self) {
+        let psq = evaluate::psq_table();
+        let mut score: Score = 0;
+        for sq_idx in 0..64u8 {
+            let pc = self.board[sq_idx as usize];
+            if pc != Piece::NoPiece {
+                score += psq.table[pc as usize][sq_idx as usize];
+            }
+        }
+        self.state_mut().psq_score = score;
     }
 
     /// Compute slider_blockers: pieces of any color that block sliding attacks
@@ -843,6 +862,13 @@ impl Position {
 
             // Castling does NOT reset rule50 (only pawn moves and captures do)
 
+            // Incremental PSQ update for castling
+            let psq = evaluate::psq_table();
+            new_state.psq_score += psq.table[pc as usize][king_to as u8 as usize]
+                - psq.table[pc as usize][from as u8 as usize]
+                + psq.table[rook_pc as usize][rook_to as u8 as usize]
+                - psq.table[rook_pc as usize][rook_from as u8 as usize];
+
             // Add new castling rights to key
             k ^= self.zobrist.castling[new_state.castling_rights.0 as usize];
 
@@ -889,6 +915,9 @@ impl Position {
             let cap_count = self.piece_count[them as usize][captured.piece_type() as usize];
             new_state.material_key ^= self.zobrist.psq[captured as usize][(cap_count - 1) as usize];
 
+            // Incremental PSQ: remove captured piece
+            new_state.psq_score -= evaluate::psq_table().table[captured as usize][capsq as u8 as usize];
+
             // Remove captured piece from board
             self.remove_piece(capsq);
 
@@ -907,6 +936,11 @@ impl Position {
 
         // 9. Move piece on board
         self.move_piece(from, to);
+
+        // Incremental PSQ: move piece from→to
+        let psq = evaluate::psq_table();
+        new_state.psq_score += psq.table[pc as usize][to as u8 as usize]
+            - psq.table[pc as usize][from as u8 as usize];
 
         // 10. Handle pawn specials
         if pt == PieceType::Pawn {
@@ -946,6 +980,10 @@ impl Position {
 
                 // Non-pawn material
                 new_state.non_pawn_material[us as usize] += PIECE_VALUE_MG[promo as usize];
+
+                // Incremental PSQ: replace pawn with promoted piece at to
+                new_state.psq_score += psq.table[promo_pc as usize][to as u8 as usize]
+                    - psq.table[pc as usize][to as u8 as usize];
             } else {
                 // Regular pawn move: update pawn key
                 new_state.pawn_key ^= self.zobrist.psq[pc as usize][from as u8 as usize];

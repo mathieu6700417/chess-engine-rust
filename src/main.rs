@@ -267,6 +267,8 @@ fn main() {
             "ucinewgame" => {
                 engine.wait_for_search();
                 engine.tt.clear();
+                chess_engine::evaluate::clear_pawn_hash();
+                chess_engine::evaluate::clear_eval_hash();
                 engine.pos.set_fen(STARTPOS_FEN);
             }
 

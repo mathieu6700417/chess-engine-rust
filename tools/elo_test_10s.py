@@ -17,7 +17,7 @@ TIME_LIMIT = 1.0
 INCREMENT = 0.05
 GAMES_PER_LEVEL = 100
 
-LEVELS = [2800]
+LEVELS = [2600]
 
 
 def play_game(engine, stockfish, engine_is_white):

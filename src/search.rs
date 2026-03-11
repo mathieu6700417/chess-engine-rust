@@ -25,6 +25,38 @@ use crate::uci::move_to_uci;
 const MAX_SEARCH_PLY: i32 = MAX_PLY;
 const LMR_TABLE_SIZE: usize = 256;
 const NODE_CHECK_INTERVAL: u64 = 2048;
+const PV_MAX_LEN: usize = MAX_PLY as usize + 1;
+
+/// Stack-allocated PV line — avoids heap allocation in the search hot path.
+#[derive(Clone)]
+struct Pv {
+    moves: [Move; PV_MAX_LEN],
+    len: usize,
+}
+
+impl Pv {
+    fn new() -> Self {
+        Pv {
+            moves: [Move::NONE; PV_MAX_LEN],
+            len: 0,
+        }
+    }
+
+    fn clear(&mut self) {
+        self.len = 0;
+    }
+
+    fn update(&mut self, m: Move, child: &Pv) {
+        self.moves[0] = m;
+        let copy_len = child.len.min(PV_MAX_LEN - 1);
+        self.moves[1..1 + copy_len].copy_from_slice(&child.moves[..copy_len]);
+        self.len = 1 + copy_len;
+    }
+
+    fn to_vec(&self) -> Vec<Move> {
+        self.moves[..self.len].to_vec()
+    }
+}
 
 // Stack offset: we add SS_OFFSET to ply so that lookback (ply - 7) is always >= 0
 const SS_OFFSET: usize = 7;
@@ -609,7 +641,7 @@ pub fn iterative_deepening(
     let mut best_move = Move::NONE;
     let mut best_score: Value = -VALUE_INFINITE;
     let mut completed_depth: i32 = 0;
-    let mut pv = Vec::new();
+    let mut pv = Pv::new();
     let mut mean_score: Value = VALUE_ZERO;
     let mut failed_high_cnt: i32;
     let mut prev_iter_score: Value = VALUE_ZERO;
@@ -629,7 +661,7 @@ pub fn iterative_deepening(
         }
 
         let mut score: Value = best_score;
-        let mut cur_pv = Vec::new();
+        let mut cur_pv = Pv::new();
 
         if depth < 2 {
             // Full window for depth 1
@@ -700,8 +732,8 @@ pub fn iterative_deepening(
         completed_depth = depth;
 
         // Track best move changes for time management
-        if !cur_pv.is_empty() {
-            let new_best = cur_pv[0];
+        if cur_pv.len > 0 {
+            let new_best = cur_pv.moves[0];
             if is_main {
                 if new_best != info.tm_best_move {
                     info.tm_iter_best_move_changes += 1.0;
@@ -748,7 +780,7 @@ pub fn iterative_deepening(
                 format!("cp {}", best_score)
             };
 
-            let pv_str: String = pv.iter()
+            let pv_str: String = pv.moves[..pv.len].iter()
                 .map(|m| move_to_uci(*m))
                 .collect::<Vec<_>>()
                 .join(" ");
@@ -804,7 +836,7 @@ pub fn iterative_deepening(
         best_move,
         score: best_score,
         completed_depth,
-        pv,
+        pv: pv.to_vec(),
     }
 }
 
@@ -825,7 +857,7 @@ fn search(
     ply: i32,
     pv_node: bool,
     cut_node: bool,
-    pv: &mut Vec<Move>,
+    pv: &mut Pv,
     excluded_move: Move,
 ) -> Value {
     if depth <= 0 {
@@ -1024,7 +1056,7 @@ fn search(
             stack[ss].to_sq = Square::None;
 
             pos.do_null_move();
-            let mut child_pv = Vec::new();
+            let mut child_pv = Pv::new();
             let null_score = -search(
                 pos, info, tt, tables, stack,
                 -beta, -beta + 1,
@@ -1044,7 +1076,7 @@ fn search(
                     return null_score;
                 }
                 info.nmp_min_ply = ply + 3 * (depth - r) / 4;
-                let mut verif_pv = Vec::new();
+                let mut verif_pv = Pv::new();
                 let verif_score = search(
                     pos, info, tt, tables, stack,
                     beta - 1, beta,
@@ -1101,6 +1133,7 @@ fn search(
                 }
 
                 pos.do_move(m);
+                tt.prefetch(pos.state().key);
 
                 let mut pc_score = -quiescence(
                     pos, info, tt, tables, stack,
@@ -1109,7 +1142,7 @@ fn search(
                 );
 
                 if pc_score >= prob_cut_beta && prob_cut_depth > 0 {
-                    let mut pc_child_pv = Vec::new();
+                    let mut pc_child_pv = Pv::new();
                     pc_score = -search(
                         pos, info, tt, tables, stack,
                         -prob_cut_beta, -prob_cut_beta + 1,
@@ -1235,7 +1268,7 @@ fn search(
             let singular_beta = tt_value - 58 * depth / 57;
             let singular_depth = new_depth / 2;
 
-            let mut se_pv = Vec::new();
+            let mut se_pv = Pv::new();
             let se_score = search(
                 pos, info, tt, tables, stack,
                 singular_beta - 1, singular_beta,
@@ -1353,8 +1386,9 @@ fn search(
         stack[ss].to_sq = m.to_sq();
 
         pos.do_move(m);
+        tt.prefetch(pos.state().key);
 
-        let mut child_pv = Vec::new();
+        let mut child_pv = Pv::new();
         let score;
 
         // -------------------------------------------------------------------
@@ -1508,9 +1542,7 @@ fn search(
                 best_move = m;
                 alpha = score;
 
-                pv.clear();
-                pv.push(m);
-                pv.extend_from_slice(&child_pv);
+                pv.update(m, &child_pv);
 
                 if score >= beta {
                     stack[ss].cutoff_cnt += (extension < 2 || pv_node) as i32;
@@ -1743,6 +1775,7 @@ fn quiescence(
         }
 
         pos.do_move(m);
+        tt.prefetch(pos.state().key);
         let score = -quiescence(pos, info, tt, tables, stack, -beta, -alpha, ply + 1, qs_depth - 1);
         pos.undo_move(m);
 
@@ -1788,6 +1821,7 @@ fn quiescence(
             }
 
             pos.do_move(m);
+            tt.prefetch(pos.state().key);
             let score = -quiescence(pos, info, tt, tables, stack, -beta, -alpha, ply + 1, qs_depth - 1);
             pos.undo_move(m);
 

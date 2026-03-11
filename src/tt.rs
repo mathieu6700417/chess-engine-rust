@@ -138,6 +138,19 @@ impl TranspositionTable {
         ((key as u128 * self.cluster_count as u128) >> 64) as usize
     }
 
+    pub fn prefetch(&self, key: Key) {
+        let idx = self.cluster_index(key);
+        let ptr = self.clusters[idx].get() as *const u8;
+        #[cfg(target_arch = "x86_64")]
+        unsafe {
+            std::arch::x86_64::_mm_prefetch(ptr as *const i8, std::arch::x86_64::_MM_HINT_T0);
+        }
+        #[cfg(target_arch = "aarch64")]
+        unsafe {
+            std::arch::asm!("prfm pldl1keep, [{ptr}]", ptr = in(reg) ptr);
+        }
+    }
+
     pub fn probe(&self, key: Key) -> (bool, Option<TTEntry>) {
         let idx = self.cluster_index(key);
         let key16 = key as u16;

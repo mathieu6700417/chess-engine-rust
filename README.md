@@ -34,7 +34,7 @@ cargo build --release
 cargo test
 ```
 
-## Estimation Elo
+## Estimation Elo - 2650
 
 ```bash
 # Nécessite python-chess et Stockfish

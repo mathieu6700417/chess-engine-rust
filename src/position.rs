@@ -590,8 +590,15 @@ impl Position {
                 bitboard::pawn_attacks(us, from) & to_bb != 0
             }
             MoveType::Promotion => {
-                // Must be a pawn
+                // Must be a pawn on the correct rank moving to the promotion rank
                 if pt != PieceType::Pawn { return false; }
+                let (promo_rank, pre_promo_rank) = match us {
+                    Color::White => (7u8, 6u8),
+                    Color::Black => (0u8, 1u8),
+                };
+                if to.rank() != promo_rank || from.rank() != pre_promo_rank {
+                    return false;
+                }
                 let target = self.piece_on(to);
                 if from.file() == to.file() {
                     // Push promotion: target must be empty

@@ -1,6 +1,7 @@
 use chess_engine::bitboard;
 use chess_engine::position::{self, Position};
 use chess_engine::movegen;
+use chess_engine::types::*;
 use chess_engine::uci::move_to_uci;
 use chess_engine::zobrist::Zobrist;
 use chess_engine::evaluate;
@@ -17,22 +18,22 @@ fn ep_generation() {
     pos.set_fen(fen);
 
     // Generate all legal moves
-    let mut list = Vec::new();
+    let mut list = MoveList::new();
     movegen::generate_legal(&pos, &mut list);
 
     let mut found_ep = false;
-    for em in &list {
-        let uci = move_to_uci(em.mv);
+    for i in 0..list.len() {
+        let uci = move_to_uci(list[i].mv);
         if uci == "d5c6" {
-            eprintln!("Found EP move: {} (type: {:?})", uci, em.mv.move_type());
+            eprintln!("Found EP move: {} (type: {:?})", uci, list[i].mv.move_type());
             found_ep = true;
         }
     }
     if !found_ep {
         eprintln!("EP move d5c6 NOT found in legal moves!");
         eprintln!("All legal moves ({}):", list.len());
-        for em in &list {
-            eprint!("{} ", move_to_uci(em.mv));
+        for i in 0..list.len() {
+            eprint!("{} ", move_to_uci(list[i].mv));
         }
         eprintln!();
     }

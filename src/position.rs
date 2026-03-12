@@ -191,26 +191,32 @@ impl Position {
         self.by_color_bb[c as usize]
     }
 
+    #[inline]
     pub fn pieces(&self, c: Color, pt: PieceType) -> Bitboard {
         self.by_color_bb[c as usize] & self.by_type_bb[pt as usize]
     }
 
+    #[inline]
     pub fn pieces_two(&self, pt1: PieceType, pt2: PieceType) -> Bitboard {
         self.by_type_bb[pt1 as usize] | self.by_type_bb[pt2 as usize]
     }
 
+    #[inline]
     pub fn piece_on(&self, sq: Square) -> Piece {
         self.board[sq as u8 as usize]
     }
 
+    #[inline]
     pub fn occupied(&self) -> Bitboard {
         self.by_color_bb[0] | self.by_color_bb[1]
     }
 
+    #[inline]
     pub fn empty(&self) -> Bitboard {
         !self.occupied()
     }
 
+    #[inline]
     pub fn put_piece(&mut self, pc: Piece, sq: Square) {
         let bb = bitboard::square_bb(sq);
         self.board[sq as u8 as usize] = pc;
@@ -220,6 +226,7 @@ impl Position {
         self.piece_count[pc.color() as usize][pc.piece_type() as usize] += 1;
     }
 
+    #[inline]
     pub fn remove_piece(&mut self, sq: Square) {
         let pc = self.board[sq as u8 as usize];
         let bb = bitboard::square_bb(sq);
@@ -230,6 +237,7 @@ impl Position {
         self.piece_count[pc.color() as usize][pc.piece_type() as usize] -= 1;
     }
 
+    #[inline]
     pub fn move_piece(&mut self, from: Square, to: Square) {
         let pc = self.board[from as u8 as usize];
         let from_to_bb = bitboard::square_bb(from) ^ bitboard::square_bb(to);
@@ -240,12 +248,14 @@ impl Position {
         self.by_color_bb[pc.color() as usize] ^= from_to_bb;
     }
 
+    #[inline]
     pub fn king_square(&self, c: Color) -> Square {
         let bb = self.pieces(c, PieceType::King);
         debug_assert!(bb != 0, "No king for {:?}", c);
         Square::new((bb.trailing_zeros() as u8).min(63))
     }
 
+    #[inline]
     pub fn state(&self) -> &StateInfo {
         self.states.last().unwrap()
     }
@@ -436,6 +446,7 @@ impl Position {
 
     /// Compute slider_blockers: pieces of any color that block sliding attacks
     /// to the king square of the given color. Also fills the pinners bitboard.
+    #[inline]
     pub fn slider_blockers(&self, sliders: Bitboard, ksq: Square, pinners: &mut Bitboard) -> Bitboard {
         let mut blockers = 0u64;
         *pinners = 0;
@@ -503,6 +514,7 @@ impl Position {
     // Need to re-borrow self for set_check_info after modifying state
     // This version operates on the internal fields directly
 
+    #[inline]
     pub fn attackers_to(&self, sq: Square, occupied: Bitboard) -> Bitboard {
         let mut attackers = 0u64;
         // Pawns
@@ -702,6 +714,7 @@ impl Position {
     }
 
     /// Check if a move gives check
+    #[inline]
     pub fn gives_check(&self, m: Move) -> bool {
         let from = m.from_sq();
         let to = m.to_sq();
@@ -1184,6 +1197,7 @@ impl Position {
         false
     }
 
+    #[inline]
     pub fn see_ge(&self, m: Move, threshold: Value) -> bool {
         let from = m.from_sq();
         let to = m.to_sq();

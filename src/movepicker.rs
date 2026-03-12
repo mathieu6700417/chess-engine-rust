@@ -53,8 +53,8 @@ fn partial_insertion_sort(moves: &mut [ExtMove], threshold: i32) {
     }
 }
 
-/// Pick the move with the highest score from moves[cur..] and swap it to moves[cur].
-fn pick_best(moves: &mut [ExtMove], cur: usize) -> ExtMove {
+/// Pick the move with the highest score from moves[cur..len] and swap it to moves[cur].
+fn pick_best(moves: &mut MoveList, cur: usize) -> ExtMove {
     let mut best_idx = cur;
     for i in (cur + 1)..moves.len() {
         if moves[i].value > moves[best_idx].value {
@@ -66,6 +66,7 @@ fn pick_best(moves: &mut [ExtMove], cur: usize) -> ExtMove {
 }
 
 /// Score a capture move.
+#[inline]
 fn score_capture(pos: &Position, m: Move, capture_history: &CapturePieceToHistory) -> i32 {
     let to = m.to_sq();
     let piece = pos.piece_on(m.from_sq());
@@ -82,6 +83,7 @@ fn score_capture(pos: &Position, m: Move, capture_history: &CapturePieceToHistor
 }
 
 /// Score a quiet move using composite history.
+#[inline]
 fn score_quiet(
     pos: &Position,
     m: Move,
@@ -133,6 +135,7 @@ fn score_quiet(
 }
 
 /// Score an evasion move.
+#[inline]
 fn score_evasion(
     pos: &Position,
     m: Move,
@@ -185,8 +188,8 @@ pub struct MovePicker<'a> {
     refutation_cur: usize,
 
     // Move lists
-    moves: Vec<ExtMove>,
-    bad_captures: Vec<ExtMove>,
+    moves: MoveList,
+    bad_captures: SmallMoveList,
     cur: usize,
     bad_capture_cur: usize,
     bad_quiet_start: usize,
@@ -229,8 +232,8 @@ impl<'a> MovePicker<'a> {
             low_ply_history: Some(low_ply_history),
             refutations: [killers[0], killers[1], countermove],
             refutation_cur: 0,
-            moves: Vec::with_capacity(MAX_MOVES),
-            bad_captures: Vec::with_capacity(32),
+            moves: MoveList::new(),
+            bad_captures: SmallMoveList::new(),
             cur: 0,
             bad_capture_cur: 0,
             bad_quiet_start: 0,
@@ -264,8 +267,8 @@ impl<'a> MovePicker<'a> {
             low_ply_history: None,
             refutations: [Move::NONE; 3],
             refutation_cur: 0,
-            moves: Vec::with_capacity(MAX_MOVES),
-            bad_captures: Vec::new(),
+            moves: MoveList::new(),
+            bad_captures: SmallMoveList::new(),
             cur: 0,
             bad_capture_cur: 0,
             bad_quiet_start: 0,
@@ -300,8 +303,8 @@ impl<'a> MovePicker<'a> {
             low_ply_history: None,
             refutations: [Move::NONE; 3],
             refutation_cur: 0,
-            moves: Vec::with_capacity(MAX_MOVES),
-            bad_captures: Vec::new(),
+            moves: MoveList::new(),
+            bad_captures: SmallMoveList::new(),
             cur: 0,
             bad_capture_cur: 0,
             bad_quiet_start: 0,
@@ -340,8 +343,8 @@ impl<'a> MovePicker<'a> {
             low_ply_history: None,
             refutations: [Move::NONE; 3],
             refutation_cur: 0,
-            moves: Vec::with_capacity(MAX_MOVES),
-            bad_captures: Vec::new(),
+            moves: MoveList::new(),
+            bad_captures: SmallMoveList::new(),
             cur: 0,
             bad_capture_cur: 0,
             bad_quiet_start: 0,
@@ -466,7 +469,10 @@ impl<'a> MovePicker<'a> {
                     }
                     let sort_threshold = -3560 * self.depth;
                     if self.moves.len() > start {
-                        partial_insertion_sort(&mut self.moves[start..], sort_threshold);
+                        {
+                            let len = self.moves.len;
+                            partial_insertion_sort(&mut self.moves.buf_mut()[start..len], sort_threshold);
+                        }
                     }
                     self.cur = start;
                     self.stage = Stage::GoodQuiet;

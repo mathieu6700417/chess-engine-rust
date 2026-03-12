@@ -24,10 +24,11 @@ fn after_qg6_black_to_move() {
     eprintln!("Position after Qg6:");
 
     // Print all Black's legal moves
-    let mut list = Vec::new();
+    let mut list = MoveList::new();
     movegen::generate_legal(&pos, &mut list);
     eprintln!("Black legal moves ({}):", list.len());
-    for em in &list {
+    for i in 0..list.len() {
+        let em = &list[i];
         eprint!("{} ", move_to_uci(em.mv));
     }
     eprintln!();

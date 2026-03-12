@@ -224,6 +224,7 @@ fn get_cont_hists<'a>(
 }
 
 /// Compute composite stat_score for a quiet move using main + continuation + pawn histories
+#[inline]
 fn stat_score(
     tables: &SearchTables,
     stack: &[StackEntry],
@@ -470,6 +471,7 @@ fn cont_corr_lookup(
 }
 
 /// Compute correction value to adjust static eval
+#[inline]
 fn compute_correction_value(
     tables: &SearchTables,
     stack: &[StackEntry],
@@ -1230,8 +1232,10 @@ fn search(
     let mut best_value = -VALUE_INFINITE;
     let mut best_move = Move::NONE;
     let mut move_count = 0;
-    let mut quiets_searched: Vec<(Move, Piece)> = Vec::new();
-    let mut captures_searched: Vec<(Move, Piece, PieceType)> = Vec::new();
+    let mut quiets_searched = [(Move::NONE, Piece::NoPiece); MAX_MOVES];
+    let mut quiets_count: usize = 0;
+    let mut captures_searched = [(Move::NONE, Piece::NoPiece, PieceType::NoPieceType); 64];
+    let mut captures_count: usize = 0;
     let mut cutoff_move: Option<(Move, bool)> = None; // (move, is_capture)
 
     while let Some(m) = mp.next_move(pos) {
@@ -1373,9 +1377,11 @@ fn search(
         // Track searched moves for history malus
         if is_cap {
             let cpt = captured_piece_type(pos, m);
-            captures_searched.push((m, moved_piece, cpt));
+            captures_searched[captures_count] = (m, moved_piece, cpt);
+            captures_count += 1;
         } else {
-            quiets_searched.push((m, moved_piece));
+            quiets_searched[quiets_count] = (m, moved_piece);
+            quiets_count += 1;
         }
 
         let extended_depth = (new_depth + extension).max(0);
@@ -1567,7 +1573,7 @@ fn search(
         update_all_stats(
             tables, stack, ss, pos, us,
             best_move, depth, ply, is_cap_cutoff,
-            &quiets_searched, &captures_searched,
+            &quiets_searched[..quiets_count], &captures_searched[..captures_count],
         );
 
         // Update killer moves and countermove for quiet cutoffs
@@ -1799,9 +1805,10 @@ fn quiescence(
 
     // Quiet checks at first ply of qsearch (like Stockfish's DEPTH_QS_CHECKS)
     if !in_check && qs_depth >= 0 && best_value < beta {
-        let mut check_moves = Vec::new();
+        let mut check_moves = MoveList::new();
         crate::movegen::generate_moves(pos, GenType::Quiets, &mut check_moves);
-        for em in &check_moves {
+        for i in 0..check_moves.len() {
+            let em = &check_moves[i];
             let m = em.mv;
             if !pos.gives_check(m) {
                 continue;

@@ -94,6 +94,40 @@ pub fn clear_eval_hash() {
 }
 
 // ============================================================================
+// Imbalance Cache (keyed by material_key)
+// ============================================================================
+
+const IMB_CACHE_SIZE: usize = 4096;
+
+#[derive(Clone, Copy, Default)]
+struct ImbCacheEntry {
+    key: Key,
+    score: Score,
+}
+
+struct ImbCache(UnsafeCell<[ImbCacheEntry; IMB_CACHE_SIZE]>);
+unsafe impl Sync for ImbCache {}
+
+static IMB_CACHE: OnceLock<ImbCache> = OnceLock::new();
+
+fn imb_cache() -> &'static [ImbCacheEntry; IMB_CACHE_SIZE] {
+    let c = IMB_CACHE.get_or_init(|| ImbCache(UnsafeCell::new([ImbCacheEntry::default(); IMB_CACHE_SIZE])));
+    unsafe { &*c.0.get() }
+}
+
+fn imb_cache_mut() -> &'static mut [ImbCacheEntry; IMB_CACHE_SIZE] {
+    let c = IMB_CACHE.get_or_init(|| ImbCache(UnsafeCell::new([ImbCacheEntry::default(); IMB_CACHE_SIZE])));
+    unsafe { &mut *c.0.get() }
+}
+
+pub fn clear_imb_cache() {
+    let table = imb_cache_mut();
+    for entry in table.iter_mut() {
+        *entry = ImbCacheEntry::default();
+    }
+}
+
+// ============================================================================
 // Constants
 // ============================================================================
 
@@ -340,8 +374,18 @@ const QUADRATIC_THEIRS: [[i32; 6]; 6] = [
 ];
 
 fn imbalance_total(pos: &crate::position::Position) -> Score {
+    let mat_key = pos.state().material_key;
+    let idx = (mat_key as usize) & (IMB_CACHE_SIZE - 1);
+    let entry = &imb_cache()[idx];
+    if entry.key == mat_key {
+        return entry.score;
+    }
     let val = (imbalance_for_color(pos, Color::White) - imbalance_for_color(pos, Color::Black)) / 16;
-    make_score(val as i16, val as i16)
+    let score = make_score(val as i16, val as i16);
+    let e = &mut imb_cache_mut()[idx];
+    e.key = mat_key;
+    e.score = score;
+    score
 }
 
 fn imbalance_for_color(pos: &crate::position::Position, us: Color) -> i32 {

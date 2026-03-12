@@ -8,11 +8,11 @@ use chess_engine::uci::{move_to_uci, STARTPOS_FEN};
 use chess_engine::zobrist::Zobrist;
 
 fn find_move(pos: &Position, uci_str: &str) -> Option<Move> {
-    let mut moves = Vec::new();
+    let mut moves = MoveList::new();
     movegen::generate_legal(pos, &mut moves);
-    for em in &moves {
-        if move_to_uci(em.mv) == uci_str {
-            return Some(em.mv);
+    for i in 0..moves.len() {
+        if move_to_uci(moves[i].mv) == uci_str {
+            return Some(moves[i].mv);
         }
     }
     None
@@ -73,7 +73,7 @@ fn test_no_castle_after_rook_moved() {
     assert!(!cr.has(CastlingRights::BLACK_OOO), "BLACK_OOO should be gone");
     assert!(cr.has(CastlingRights::BLACK_OO), "BLACK_OO should remain");
 
-    let mut moves = Vec::new();
+    let mut moves = MoveList::new();
     movegen::generate_legal(&pos, &mut moves);
-    assert!(!moves.iter().any(|em| move_to_uci(em.mv) == "e8c8"), "O-O-O must not be legal");
+    assert!(!moves.as_slice().iter().any(|em| move_to_uci(em.mv) == "e8c8"), "O-O-O must not be legal");
 }

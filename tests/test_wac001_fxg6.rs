@@ -39,17 +39,16 @@ fn after_qg6_fxg6_find_mate() {
     eprintln!("Piece on h8: {:?}", pos.piece_on(Square::new(63)));
 
     // Generate legal moves and check for Nxg6
-    let mut list = Vec::new();
+    let mut list = MoveList::new();
     movegen::generate_legal(&pos, &mut list);
     eprintln!("Legal moves ({}):", list.len());
-    for em in &list {
-        let uci = move_to_uci(em.mv);
-        eprint!("{} ", uci);
+    for i in 0..list.len() {
+        eprint!("{} ", move_to_uci(list[i].mv));
     }
     eprintln!();
 
     // Check if e5g6 is in the list
-    let has_nxg6 = list.iter().any(|em| move_to_uci(em.mv) == "e5g6");
+    let has_nxg6 = list.as_slice().iter().any(|em| move_to_uci(em.mv) == "e5g6");
     eprintln!("Has Ne5xg6: {}", has_nxg6);
 
     // Static eval
@@ -86,12 +85,12 @@ fn after_qg6_nxg6_is_checkmate() {
     pos.do_move(mv);
 
     // Check if Black is in checkmate
-    let mut black_moves = Vec::new();
+    let mut black_moves = MoveList::new();
     movegen::generate_legal(&pos, &mut black_moves);
     eprintln!("Black legal moves after Nxg6: {}", black_moves.len());
-    for em in &black_moves {
-        eprint!("{} ", move_to_uci(em.mv));
+    for i in 0..black_moves.len() {
+        eprint!("{} ", move_to_uci(black_moves[i].mv));
     }
     eprintln!();
-    eprintln!("Is checkmate: {}", black_moves.is_empty() && pos.in_check());
+    eprintln!("Is checkmate: {}", black_moves.len() == 0 && pos.in_check());
 }

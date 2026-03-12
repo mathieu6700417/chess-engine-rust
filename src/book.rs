@@ -433,7 +433,7 @@ impl PolyglotBook {
         }
 
         // Generate legal moves to validate book moves against
-        let mut legal_moves = Vec::new();
+        let mut legal_moves = MoveList::new();
         crate::movegen::generate_legal(pos, &mut legal_moves);
 
         // Pick best legal move (highest weight) for deterministic play
@@ -444,7 +444,8 @@ impl PolyglotBook {
         for entry in sorted {
             let mv = decode_polyglot_move(entry.raw_move, pos);
             // Check if this book move matches any legal move
-            for legal in &legal_moves {
+            for i in 0..legal_moves.len() {
+                let legal = &legal_moves[i];
                 if legal.mv.from_sq() == mv.from_sq() && legal.mv.to_sq() == mv.to_sq()
                     && (mv.move_type() != MoveType::Promotion
                         || legal.mv.promotion_type() == mv.promotion_type())

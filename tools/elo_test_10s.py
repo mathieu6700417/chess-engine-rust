@@ -17,7 +17,7 @@ TIME_LIMIT = 1.0
 INCREMENT = 0.05
 GAMES_PER_LEVEL = 100
 
-LEVELS = [2600]
+LEVELS = [2600, 2800]
 
 
 def play_game(engine, stockfish, engine_is_white):
@@ -86,6 +86,65 @@ def wilson_ci(wins, total, z=1.96):
     return lo, hi
 
 
+def expected_score(engine_elo, opponent_elo):
+    return 1.0 / (1.0 + 10.0 ** ((opponent_elo - engine_elo) / 400.0))
+
+
+def mle_elo(all_games):
+    """MLE Elo estimate from all games. Returns (best_elo, elo_lo, elo_hi)."""
+    if not all_games:
+        return 0.0, 0.0, 0.0
+
+    actual_score = sum(r for _, r in all_games)
+
+    def predicted_score(e):
+        return sum(expected_score(e, opp) for opp, _ in all_games)
+
+    lo, hi = 500.0, 4000.0
+    for _ in range(100):
+        mid = (lo + hi) / 2.0
+        if predicted_score(mid) < actual_score:
+            lo = mid
+        else:
+            hi = mid
+    best_elo = (lo + hi) / 2.0
+
+    def log_likelihood(e):
+        ll = 0.0
+        for opp, r in all_games:
+            p = max(1e-9, min(1 - 1e-9, expected_score(e, opp)))
+            if r == 1.0:
+                ll += math.log(p)
+            elif r == 0.0:
+                ll += math.log(1 - p)
+            else:
+                ll += math.log(2 * p * (1 - p))
+        return ll
+
+    ll_max = log_likelihood(best_elo)
+    threshold = ll_max - 1.92
+
+    lo_ci, hi_ci = best_elo - 500, best_elo
+    for _ in range(60):
+        mid = (lo_ci + hi_ci) / 2.0
+        if log_likelihood(mid) < threshold:
+            lo_ci = mid
+        else:
+            hi_ci = mid
+    elo_lo = (lo_ci + hi_ci) / 2.0
+
+    lo_ci, hi_ci = best_elo, best_elo + 500
+    for _ in range(60):
+        mid = (lo_ci + hi_ci) / 2.0
+        if log_likelihood(mid) < threshold:
+            hi_ci = mid
+        else:
+            lo_ci = mid
+    elo_hi = (lo_ci + hi_ci) / 2.0
+
+    return best_elo, elo_lo, elo_hi
+
+
 def run_match(sf_elo, num_games):
     engine = chess.engine.SimpleEngine.popen_uci(ENGINE_PATH)
     engine.configure({"Hash": 64, "Threads": 1})
@@ -100,6 +159,7 @@ def run_match(sf_elo, num_games):
 
     score = 0.0
     results = []
+    game_results = []
 
     for i in range(num_games):
         engine_is_white = (i % 2 == 0)
@@ -107,6 +167,7 @@ def run_match(sf_elo, num_games):
         r = play_game(engine, stockfish, engine_is_white)
         score += r
         results.append(r)
+        game_results.append((sf_elo, r))
         marker = {1.0: "+", 0.5: "=", 0.0: "-"}[r]
         print(f"  Game {i+1}/{num_games} ({side}): {marker}  [{score:.1f}/{i+1}]", flush=True)
 
@@ -124,7 +185,7 @@ def run_match(sf_elo, num_games):
     losses = results.count(0.0)
     pct = score / num_games * 100
 
-    return wins, draws, losses, score, pct
+    return wins, draws, losses, score, pct, game_results
 
 
 def main():
@@ -149,10 +210,11 @@ def main():
     print("=" * 60)
 
     all_results = []
+    all_games = []
 
     for sf_elo in levels:
         print(f"\n--- vs Stockfish Elo {sf_elo} ---")
-        w, d, l, sc, pct = run_match(sf_elo, num_games)
+        w, d, l, sc, pct, game_results = run_match(sf_elo, num_games)
         diff = elo_diff(pct)
         est = sf_elo + diff
 
@@ -163,6 +225,7 @@ def main():
         print(f"  Result: +{w} ={d} -{l}  ({pct:.1f}%)")
         print(f"  Elo diff: {diff:+.0f} -> Est. {est:.0f}  [95% CI: {elo_lo:.0f} - {elo_hi:.0f}]")
         all_results.append((sf_elo, w, d, l, pct, diff, est, elo_lo, elo_hi))
+        all_games.extend(game_results)
 
         if pct < 15:
             print("  Engine losing badly, stopping here.")
@@ -175,9 +238,10 @@ def main():
     for sf_elo, w, d, l, pct, diff, est, elo_lo, elo_hi in all_results:
         print(f"{sf_elo:>7} {w:>3} {d:>3} {l:>3} {pct:>6.1f}% {diff:>+6.0f} {est:>8.0f}  [{elo_lo:.0f} - {elo_hi:.0f}]")
 
-    closest = min(all_results, key=lambda x: abs(x[4] - 50))
-    print(f"\nBest estimate: ~{closest[6]:.0f} Elo")
-    print(f"(Based on {closest[4]:.1f}% vs SF {closest[0]})")
+    if all_games:
+        best_elo, elo_lo, elo_hi = mle_elo(all_games)
+        print(f"\nElo estimate (MLE, {len(all_games)} games): {best_elo:.0f}  "
+              f"[95% CI: {elo_lo:.0f} - {elo_hi:.0f}]")
 
 
 if __name__ == "__main__":

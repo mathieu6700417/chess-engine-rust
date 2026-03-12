@@ -1,22 +1,23 @@
 use chess_engine::bitboard;
 use chess_engine::movegen;
 use chess_engine::position::{self, Position};
+use chess_engine::types::*;
 use chess_engine::zobrist::Zobrist;
 
 fn perft(pos: &mut Position, depth: i32) -> u64 {
     if depth == 0 {
         return 1;
     }
-    let mut moves = Vec::new();
+    let mut moves = MoveList::new();
     movegen::generate_legal(pos, &mut moves);
     if depth == 1 {
         return moves.len() as u64;
     }
     let mut nodes: u64 = 0;
-    for em in &moves {
-        pos.do_move(em.mv);
+    for i in 0..moves.len() {
+        pos.do_move(moves[i].mv);
         nodes += perft(pos, depth - 1);
-        pos.undo_move(em.mv);
+        pos.undo_move(moves[i].mv);
     }
     nodes
 }

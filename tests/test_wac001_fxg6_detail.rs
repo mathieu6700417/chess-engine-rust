@@ -28,10 +28,11 @@ fn after_qg6_fxg6_qsearch() {
     eprintln!("Static eval: {}", eval);
 
     // White legal moves
-    let mut legal = Vec::new();
+    let mut legal = MoveList::new();
     movegen::generate_legal(&pos, &mut legal);
     eprintln!("Legal moves ({}):", legal.len());
-    for em in &legal {
+    for i in 0..legal.len() {
+        let em = &legal[i];
         eprint!("{} ", move_to_uci(em.mv));
     }
     eprintln!();
@@ -42,14 +43,15 @@ fn after_qg6_fxg6_qsearch() {
     eprintln!("Ne5xg6 gives check: {}", gives_ck);
 
     pos.do_move(nxg6);
-    let mut bl = Vec::new();
+    let mut bl = MoveList::new();
     movegen::generate_legal(&pos, &mut bl);
     eprintln!("After Ne5xg6+: {} legal moves", bl.len());
-    for em in &bl {
+    for i in 0..bl.len() {
+        let em = &bl[i];
         eprint!("{} ", move_to_uci(em.mv));
     }
     eprintln!();
-    eprintln!("Is checkmate: {}", bl.is_empty() && pos.in_check());
+    eprintln!("Is checkmate: {}", bl.len() == 0 && pos.in_check());
     pos.undo_move(nxg6);
 
     // Search at depth 1

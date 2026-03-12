@@ -5,7 +5,7 @@ use crate::bitboard::*;
 use crate::position::Position;
 use crate::types::*;
 
-fn make_move_and_add(list: &mut Vec<ExtMove>, from: Square, to: Square) {
+fn make_move_and_add(list: &mut MoveList, from: Square, to: Square) {
     list.push(ExtMove {
         mv: Move::new(from, to),
         value: 0,
@@ -13,7 +13,7 @@ fn make_move_and_add(list: &mut Vec<ExtMove>, from: Square, to: Square) {
 }
 
 fn make_move_typed_and_add(
-    list: &mut Vec<ExtMove>,
+    list: &mut MoveList,
     from: Square,
     to: Square,
     mt: MoveType,
@@ -30,7 +30,7 @@ fn make_move_typed_and_add(
 fn generate_pawn_moves(
     pos: &Position,
     gen_type: GenType,
-    list: &mut Vec<ExtMove>,
+    list: &mut MoveList,
     us: Color,
     target: Bitboard,
 ) {
@@ -182,7 +182,7 @@ fn generate_pawn_moves(
 
 /// Add promotion moves. In CAPTURES mode only queen promotion; in QUIETS only under-promotions;
 /// otherwise all four.
-fn add_promotions(list: &mut Vec<ExtMove>, from: Square, to: Square, gen_type: GenType) {
+fn add_promotions(list: &mut MoveList, from: Square, to: Square, gen_type: GenType) {
     match gen_type {
         GenType::Captures => {
             // Only queen promotion
@@ -208,7 +208,7 @@ fn add_promotions(list: &mut Vec<ExtMove>, from: Square, to: Square, gen_type: G
 fn generate_piece_moves(
     pos: &Position,
     pt: PieceType,
-    list: &mut Vec<ExtMove>,
+    list: &mut MoveList,
     us: Color,
     target: Bitboard,
 ) {
@@ -236,7 +236,7 @@ fn generate_piece_moves(
 }
 
 /// Generate castling moves.
-fn generate_castling(pos: &Position, list: &mut Vec<ExtMove>, us: Color) {
+fn generate_castling(pos: &Position, list: &mut MoveList, us: Color) {
     if pos.in_check() {
         return;
     }
@@ -367,7 +367,7 @@ fn is_attacked_by(pos: &Position, sq: Square, attacker_color: Color) -> bool {
 }
 
 /// Generate evasion moves (when in check).
-fn generate_evasions(pos: &Position, list: &mut Vec<ExtMove>) {
+fn generate_evasions(pos: &Position, list: &mut MoveList) {
     let us = pos.side_to_move;
     let them = us.opposite();
     let king_sq = pos.king_square(us);
@@ -406,7 +406,7 @@ fn generate_evasions(pos: &Position, list: &mut Vec<ExtMove>) {
 }
 
 /// Main move generation entry point.
-pub fn generate_moves(pos: &Position, gen_type: GenType, list: &mut Vec<ExtMove>) {
+pub fn generate_moves(pos: &Position, gen_type: GenType, list: &mut MoveList) {
     match gen_type {
         GenType::Legal => {
             generate_legal(pos, list);
@@ -444,8 +444,8 @@ pub fn generate_moves(pos: &Position, gen_type: GenType, list: &mut Vec<ExtMove>
 }
 
 /// Generate all legal moves.
-pub fn generate_legal(pos: &Position, list: &mut Vec<ExtMove>) {
-    let mut pseudo = Vec::new();
+pub fn generate_legal(pos: &Position, list: &mut MoveList) {
+    let mut pseudo = MoveList::new();
     if pos.in_check() {
         generate_evasions(pos, &mut pseudo);
     } else {
@@ -457,7 +457,8 @@ pub fn generate_legal(pos: &Position, list: &mut Vec<ExtMove>) {
     let them = us.opposite();
     let pinned = pos.state().blockers_for_king[us as usize] & pos.pieces_by_color(us);
 
-    for ext in pseudo {
+    for i in 0..pseudo.len() {
+        let ext = pseudo[i];
         let m = ext.mv;
 
         if !is_legal(pos, m, us, king_sq, them, pinned) {
@@ -470,8 +471,8 @@ pub fn generate_legal(pos: &Position, list: &mut Vec<ExtMove>) {
 
 /// Generate legal moves using do/undo to validate (slower but correct).
 /// Used when is_legal may have edge cases.
-pub fn generate_legal_safe(pos: &mut Position, list: &mut Vec<ExtMove>) {
-    let mut pseudo = Vec::new();
+pub fn generate_legal_safe(pos: &mut Position, list: &mut MoveList) {
+    let mut pseudo = MoveList::new();
     if pos.in_check() {
         generate_evasions(pos, &mut pseudo);
     } else {
@@ -480,11 +481,10 @@ pub fn generate_legal_safe(pos: &mut Position, list: &mut Vec<ExtMove>) {
 
     let us = pos.side_to_move;
 
-    for ext in pseudo {
+    for i in 0..pseudo.len() {
+        let ext = pseudo[i];
         let m = ext.mv;
         pos.do_move(m);
-        // After do_move, the side to move has changed. Check if the side that
-        // just moved (us) left their king in check — if so, the move is illegal.
         let ksq = pos.king_square(us);
         let them = us.opposite();
         let in_check = pos.attackers_to(ksq, pos.occupied()) & pos.pieces_by_color(them) != 0;
@@ -565,124 +565,102 @@ mod tests {
     #[test]
     fn test_startpos_legal_moves() {
         let pos = init_and_pos("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
-        let mut list = Vec::new();
+        let mut list = MoveList::new();
         generate_legal(&pos, &mut list);
-        // Starting position has 20 legal moves
         assert_eq!(list.len(), 20, "Starting position should have 20 legal moves, got {}", list.len());
     }
 
     #[test]
     fn test_startpos_black_legal_moves() {
         let pos = init_and_pos("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1");
-        let mut list = Vec::new();
+        let mut list = MoveList::new();
         generate_legal(&pos, &mut list);
-        // Black should have 20 legal moves from this position
         assert_eq!(list.len(), 20, "Black should have 20 legal moves, got {}", list.len());
     }
 
     #[test]
     fn test_captures_gen() {
         let pos = init_and_pos("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
-        let mut list = Vec::new();
+        let mut list = MoveList::new();
         generate_moves(&pos, GenType::Captures, &mut list);
-        // No captures possible in start position
         assert_eq!(list.len(), 0);
     }
 
     #[test]
     fn test_position_with_captures() {
         let pos = init_and_pos("rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2");
-        let mut list = Vec::new();
+        let mut list = MoveList::new();
         generate_moves(&pos, GenType::Captures, &mut list);
-        // e4xd5 is a capture, plus queen promotion captures (none here)
-        // Also en passant is not relevant here (d6 is EP square but no white pawn can take it)
         assert!(list.len() >= 1, "Should have at least 1 capture (exd5), got {}", list.len());
     }
 
     #[test]
     fn test_promotion_generation() {
         let pos = init_and_pos("8/P7/8/8/8/8/8/4K2k w - - 0 1");
-        let mut list = Vec::new();
+        let mut list = MoveList::new();
         generate_legal(&pos, &mut list);
-        // Pawn on a7 can promote: a8=Q, a8=R, a8=B, a8=N (4 moves)
-        // King has moves too
-        let promo_moves: Vec<_> = list.iter().filter(|m| m.mv.move_type() == MoveType::Promotion).collect();
-        assert_eq!(promo_moves.len(), 4, "Should have 4 promotion moves, got {}", promo_moves.len());
+        let promo_count = list.as_slice().iter().filter(|m| m.mv.move_type() == MoveType::Promotion).count();
+        assert_eq!(promo_count, 4, "Should have 4 promotion moves, got {}", promo_count);
     }
 
     #[test]
     fn test_en_passant() {
-        // White pawn on e5, black just played d7-d5
         let pos = init_and_pos("rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3");
-        let mut list = Vec::new();
+        let mut list = MoveList::new();
         generate_legal(&pos, &mut list);
-        let ep_moves: Vec<_> = list.iter().filter(|m| m.mv.move_type() == MoveType::EnPassant).collect();
-        assert_eq!(ep_moves.len(), 1, "Should have 1 en passant move, got {}", ep_moves.len());
+        let ep_count = list.as_slice().iter().filter(|m| m.mv.move_type() == MoveType::EnPassant).count();
+        assert_eq!(ep_count, 1, "Should have 1 en passant move, got {}", ep_count);
     }
 
     #[test]
     fn test_castling() {
-        // Position where white can castle both sides
         let pos = init_and_pos("r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1");
-        let mut list = Vec::new();
+        let mut list = MoveList::new();
         generate_legal(&pos, &mut list);
-        let castle_moves: Vec<_> = list.iter().filter(|m| m.mv.move_type() == MoveType::Castling).collect();
-        assert_eq!(castle_moves.len(), 2, "Should have 2 castling moves, got {}", castle_moves.len());
+        let castle_count = list.as_slice().iter().filter(|m| m.mv.move_type() == MoveType::Castling).count();
+        assert_eq!(castle_count, 2, "Should have 2 castling moves, got {}", castle_count);
     }
 
     #[test]
     fn test_in_check_evasions() {
-        // White king on e1, black queen on e8 giving check, no other pieces except black king
         let pos = init_and_pos("4k3/8/8/8/8/8/8/4K3 w - - 0 1");
-        let mut list = Vec::new();
+        let mut list = MoveList::new();
         generate_legal(&pos, &mut list);
-        // King vs King, no check, king should have 5 moves
         assert_eq!(list.len(), 5, "King should have 5 moves, got {}", list.len());
     }
 
     #[test]
     fn test_check_evasion() {
-        // White king on e1 with black rook on e8 giving check
         let mut pos = init_and_pos("4k3/8/8/8/8/8/8/4K3 w - - 0 1");
-        // Manually place a black rook
         pos.put_piece(Piece::BlackRook, Square::E2);
-        // Update checkers
         let king_sq = pos.king_square(Color::White);
         let checkers = pos.attackers_to(king_sq, pos.occupied()) & pos.pieces_by_color(Color::Black);
         pos.state_mut().checkers_bb = checkers;
 
-        let mut list = Vec::new();
+        let mut list = MoveList::new();
         generate_legal(&pos, &mut list);
-        // King must evade; should have some moves
         assert!(list.len() > 0, "Should have evasion moves");
     }
 
     #[test]
     fn test_double_check() {
-        // Double check: only king moves allowed
-        // Ke1, black Rb1 and Bd3 both giving check (contrived)
         let pos = init_and_pos("4k3/8/8/8/8/3b4/8/1r2K3 w - - 0 1");
-        // Need to set checkers
         let mut pos = pos;
         let king_sq = pos.king_square(Color::White);
         let checkers = pos.attackers_to(king_sq, pos.occupied()) & pos.pieces_by_color(Color::Black);
         pos.state_mut().checkers_bb = checkers;
 
-        let mut list = Vec::new();
+        let mut list = MoveList::new();
         generate_legal(&pos, &mut list);
-        // Only king moves should be generated
-        for ext in &list {
-            assert_eq!(ext.mv.from_sq(), king_sq, "In double check, only king should move");
+        for i in 0..list.len() {
+            assert_eq!(list[i].mv.from_sq(), king_sq, "In double check, only king should move");
         }
     }
 
     #[test]
     fn test_pinned_piece_cannot_move_off_pin_line() {
-        // White Ke1, White Rd1, Black Qa1 - rook is pinned along rank 1
         let mut pos = init_and_pos("4k3/8/8/8/8/8/8/q2RK3 w - - 0 1");
-        // Set blockers_for_king
         let king_sq = pos.king_square(Color::White);
-        // Compute pinned pieces manually
         let them = Color::Black;
         let us = Color::White;
         let snipers = (bitboard::rook_attacks(king_sq, 0) &
@@ -701,17 +679,16 @@ mod tests {
         }
         pos.state_mut().blockers_for_king[us as usize] = blockers;
 
-        let mut list = Vec::new();
+        let mut list = MoveList::new();
         generate_legal(&pos, &mut list);
 
-        // Rook on d1 is pinned along rank 1, can only move on rank 1 (a1 capture, b1, c1)
-        let rook_moves: Vec<_> = list.iter()
-            .filter(|m| m.mv.from_sq() == Square::D1)
-            .collect();
-        for m in &rook_moves {
-            assert_eq!(m.mv.to_sq().rank(), 0, "Pinned rook should only move along rank 1");
+        let mut rook_count = 0;
+        for i in 0..list.len() {
+            if list[i].mv.from_sq() == Square::D1 {
+                assert_eq!(list[i].mv.to_sq().rank(), 0, "Pinned rook should only move along rank 1");
+                rook_count += 1;
+            }
         }
-        // Should be able to capture queen on a1, and move to b1, c1
-        assert_eq!(rook_moves.len(), 3, "Pinned rook should have 3 moves along pin line, got {}", rook_moves.len());
+        assert_eq!(rook_count, 3, "Pinned rook should have 3 moves along pin line, got {}", rook_count);
     }
 }

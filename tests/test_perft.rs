@@ -9,14 +9,14 @@ fn perft(pos: &mut Position, depth: i32) -> u64 {
         return 1;
     }
 
-    let mut moves = Vec::new();
+    let mut moves = MoveList::new();
     movegen::generate_legal_safe(pos, &mut moves);
 
     let mut nodes = 0u64;
-    for em in &moves {
-        pos.do_move(em.mv);
+    for i in 0..moves.len() {
+        pos.do_move(moves[i].mv);
         nodes += perft(pos, depth - 1);
-        pos.undo_move(em.mv);
+        pos.undo_move(moves[i].mv);
     }
 
     nodes
@@ -48,15 +48,15 @@ fn test_perft_depth4_divide() {
     let mut pos = Position::new();
     pos.set_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
 
-    let mut moves = Vec::new();
+    let mut moves = MoveList::new();
     movegen::generate_legal(&pos, &mut moves);
 
     let mut total = 0u64;
-    for em in &moves {
-        pos.do_move(em.mv);
+    for i in 0..moves.len() {
+        pos.do_move(moves[i].mv);
         let n = perft(&mut pos, 3);
-        pos.undo_move(em.mv);
-        println!("{}: {}", move_to_uci(em.mv), n);
+        pos.undo_move(moves[i].mv);
+        println!("{}: {}", move_to_uci(moves[i].mv), n);
         total += n;
     }
     println!("total: {}", total);
@@ -70,9 +70,9 @@ fn test_castling_perft() {
     // Position where white can castle kingside
     let mut pos = Position::new();
     pos.set_fen("r1bqkbnr/pppppppp/2n5/8/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3");
-    let mut moves = Vec::new();
+    let mut moves = MoveList::new();
     movegen::generate_legal_safe(&mut pos, &mut moves);
-    let uci_moves: Vec<String> = moves.iter().map(|em| move_to_uci(em.mv)).collect();
+    let uci_moves: Vec<String> = moves.as_slice().iter().map(|em| move_to_uci(em.mv)).collect();
     println!("Moves from position: {:?}", uci_moves);
     // After 1.e4 Nc6 2.Nf3, white should not be able to castle yet (bishop blocks)
     assert!(!uci_moves.contains(&"e1g1".to_string()), "Should not be able to castle with bishop blocking");
@@ -80,9 +80,9 @@ fn test_castling_perft() {
     // Position where white CAN castle
     let mut pos2 = Position::new();
     pos2.set_fen("r1bqkbnr/pppppppp/2n5/8/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4");
-    let mut moves2 = Vec::new();
+    let mut moves2 = MoveList::new();
     movegen::generate_legal_safe(&mut pos2, &mut moves2);
-    let uci_moves2: Vec<String> = moves2.iter().map(|em| move_to_uci(em.mv)).collect();
+    let uci_moves2: Vec<String> = moves2.as_slice().iter().map(|em| move_to_uci(em.mv)).collect();
     println!("Moves from position 2: {:?}", uci_moves2);
     assert!(uci_moves2.contains(&"e1g1".to_string()), "Should be able to castle kingside");
 }
@@ -93,15 +93,15 @@ fn test_perft_after_e4_divide() {
     let mut pos = Position::new();
     pos.set_fen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1");
     
-    let mut moves = Vec::new();
+    let mut moves = MoveList::new();
     movegen::generate_legal_safe(&mut pos, &mut moves);
-    
+
     let mut total = 0u64;
-    for em in &moves {
-        pos.do_move(em.mv);
+    for i in 0..moves.len() {
+        pos.do_move(moves[i].mv);
         let n = perft(&mut pos, 2);
-        pos.undo_move(em.mv);
-        println!("{}: {}", move_to_uci(em.mv), n);
+        pos.undo_move(moves[i].mv);
+        println!("{}: {}", move_to_uci(moves[i].mv), n);
         total += n;
     }
     println!("total: {}", total);
@@ -112,10 +112,10 @@ fn test_after_e4_e5_moves() {
     bitboard::init();
     let mut pos = Position::new();
     pos.set_fen("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2");
-    
-    let mut moves = Vec::new();
+
+    let mut moves = MoveList::new();
     movegen::generate_legal_safe(&mut pos, &mut moves);
-    let uci_moves: Vec<String> = moves.iter().map(|em| move_to_uci(em.mv)).collect();
+    let uci_moves: Vec<String> = moves.as_slice().iter().map(|em| move_to_uci(em.mv)).collect();
     println!("After 1.e4 e5, white has {} moves: {:?}", moves.len(), uci_moves);
     assert_eq!(moves.len(), 29, "Should have 29 legal moves");
 }
@@ -125,10 +125,10 @@ fn test_perft_after_e4_e5_nf3() {
     bitboard::init();
     let mut pos = Position::new();
     pos.set_fen("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2");
-    
-    let mut moves = Vec::new();
+
+    let mut moves = MoveList::new();
     movegen::generate_legal_safe(&mut pos, &mut moves);
-    let uci_moves: Vec<String> = moves.iter().map(|em| move_to_uci(em.mv)).collect();
+    let uci_moves: Vec<String> = moves.as_slice().iter().map(|em| move_to_uci(em.mv)).collect();
     println!("After 1.e4 e5 2.Nf3, black has {} moves: {:?}", moves.len(), uci_moves);
     // Correct: 29 legal moves
 }

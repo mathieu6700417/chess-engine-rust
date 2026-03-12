@@ -2,9 +2,11 @@ use std::io::{self, BufRead, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
+use std::time::Instant;
 
 use chess_engine::bitboard;
 use chess_engine::book::PolyglotBook;
+use chess_engine::evaluate;
 use chess_engine::movegen;
 use chess_engine::position::{self, Position};
 use chess_engine::search::{self, SearchInfo, ThreadResult};
@@ -15,10 +17,11 @@ use chess_engine::uci::{self, move_to_uci, STARTPOS_FEN};
 use chess_engine::zobrist::Zobrist;
 
 fn find_move(pos: &Position, uci_str: &str) -> Option<Move> {
-    let mut moves = Vec::new();
+    let mut moves = MoveList::new();
     movegen::generate_legal(pos, &mut moves);
 
-    for em in &moves {
+    for i in 0..moves.len() {
+        let em = &moves[i];
         if move_to_uci(em.mv) == uci_str {
             return Some(em.mv);
         }
@@ -218,6 +221,74 @@ impl Engine {
     }
 }
 
+// Bench positions: diverse set from Stockfish default bench
+const BENCH_FENS: &[&str] = &[
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+    "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+    "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+    "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
+    "r1bqkbnr/pppppppp/2n5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2",
+    "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+    "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 4 4",
+    "r1bqk2r/2ppbppp/p1n2n2/1p2p3/4P3/1B3N2/PPPP1PPP/RNBQ1RK1 w kq - 0 7",
+    "r2q1rk1/ppp2ppp/2np1n2/2b1p1B1/2B1P1b1/2NP1N2/PPP2PPP/R2QR1K1 w - - 5 9",
+    "rnbq1rk1/ppp1bppp/4pn2/3p2B1/2PP4/2N2N2/PP2PPPP/R2QKB1R w KQ - 5 6",
+    "rn1qkb1r/pbpp1ppp/1p2pn2/8/2PP4/5NP1/PP2PP1P/RNBQKB1R w KQkq - 0 5",
+    "2r3k1/pp3ppp/4p3/2Ppq3/3n4/P2QB3/1PP2PPP/R4RK1 b - - 0 18",
+    "r1b2rk1/pp2bppp/2n1pn2/q1pp4/2PP4/1PN1PN2/PB2BPPP/R2Q1RK1 w - - 4 9",
+    "8/8/4kpp1/3p1b2/p6P/2B5/6P1/6K1 w - - 0 47",
+];
+
+fn run_bench(depth: i32) {
+    let tt = Arc::new(TranspositionTable::new(16));
+    let stop = Arc::new(AtomicBool::new(false));
+
+    let mut total_nodes: u64 = 0;
+    let global_start = Instant::now();
+
+    search::init_reductions();
+
+    for (i, fen) in BENCH_FENS.iter().enumerate() {
+        let mut pos = Position::new();
+        pos.set_fen(fen);
+
+        tt.clear();
+        evaluate::clear_pawn_hash();
+        evaluate::clear_eval_hash();
+        evaluate::clear_imb_cache();
+
+        let mut info = SearchInfo::with_stop(Arc::clone(&stop));
+        info.depth_limit = depth;
+
+        let result = search::iterative_deepening(&mut pos, &mut info, &tt, 0);
+
+        eprintln!(
+            "Position {}/{}: depth {} score {} nodes {} bestmove {}",
+            i + 1,
+            BENCH_FENS.len(),
+            result.completed_depth,
+            result.score,
+            info.nodes,
+            uci::move_to_uci(result.best_move),
+        );
+
+        total_nodes += info.nodes;
+    }
+
+    let elapsed = global_start.elapsed();
+    let elapsed_ms = elapsed.as_millis().max(1) as u64;
+    let nps = total_nodes * 1000 / elapsed_ms;
+
+    println!();
+    println!("===========================");
+    println!("Total time (ms) : {}", elapsed_ms);
+    println!("Nodes searched  : {}", total_nodes);
+    println!("Nodes/second    : {}", nps);
+    println!("===========================");
+}
+
 fn main() {
     // Initialize bitboard tables
     bitboard::init();
@@ -225,6 +296,18 @@ fn main() {
     // Initialize castling masks and cuckoo tables for repetition detection
     let z = Zobrist::new();
     position::init_position(&z);
+
+    // Check for "bench" CLI argument
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() >= 2 && args[1] == "bench" {
+        let depth = if args.len() >= 3 {
+            args[2].parse::<i32>().unwrap_or(13)
+        } else {
+            13
+        };
+        run_bench(depth);
+        return;
+    }
 
     let mut engine = Engine::new();
 
@@ -269,6 +352,7 @@ fn main() {
                 engine.tt.clear();
                 chess_engine::evaluate::clear_pawn_hash();
                 chess_engine::evaluate::clear_eval_hash();
+                chess_engine::evaluate::clear_imb_cache();
                 engine.pos.set_fen(STARTPOS_FEN);
             }
 
@@ -322,6 +406,15 @@ fn main() {
                         _ => {}
                     }
                 }
+            }
+
+            "bench" => {
+                let depth = if tokens.len() >= 2 {
+                    tokens[1].parse::<i32>().unwrap_or(13)
+                } else {
+                    13
+                };
+                run_bench(depth);
             }
 
             "d" => {

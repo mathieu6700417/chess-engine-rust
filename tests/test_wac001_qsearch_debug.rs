@@ -36,9 +36,9 @@ fn qsearch_after_qg6_black_responses() {
         // Play Black's response
         let black_mv = Move::new(Square::new(*from), Square::new(*to));
         // Check if legal first
-        let mut legal = Vec::new();
+        let mut legal = MoveList::new();
         movegen::generate_legal(&pos, &mut legal);
-        let is_legal = legal.iter().any(|em| em.mv.from_sq() == black_mv.from_sq() && em.mv.to_sq() == black_mv.to_sq());
+        let is_legal = legal.as_slice().iter().any(|em| em.mv.from_sq() == black_mv.from_sq() && em.mv.to_sq() == black_mv.to_sq());
         if !is_legal {
             eprintln!("{}: NOT LEGAL, skipping", name);
             continue;
@@ -58,9 +58,9 @@ fn qsearch_after_qg6_black_responses() {
         eprintln!("{}: depth 1 best = {} (score {})", name, move_to_uci(result.best_move), result.score);
 
         // Also list White captures in this position
-        let mut wlegal = Vec::new();
+        let mut wlegal = MoveList::new();
         movegen::generate_legal(&pos, &mut wlegal);
-        let captures: Vec<_> = wlegal.iter()
+        let captures: Vec<_> = wlegal.as_slice().iter()
             .filter(|em| pos.piece_on(em.mv.to_sq()).piece_type() != PieceType::NoPieceType)
             .collect();
         eprint!("{}: captures: ", name);
@@ -71,14 +71,14 @@ fn qsearch_after_qg6_black_responses() {
 
         // Check if Qh7 is available and gives check
         let qh7 = Move::new(Square::new(46), Square::new(55)); // g6->h7
-        let has_qh7 = wlegal.iter().any(|em| em.mv.from_sq() == qh7.from_sq() && em.mv.to_sq() == qh7.to_sq());
+        let has_qh7 = wlegal.as_slice().iter().any(|em| em.mv.from_sq() == qh7.from_sq() && em.mv.to_sq() == qh7.to_sq());
         if has_qh7 {
             let gives_ck = pos.gives_check(qh7);
             pos.do_move(qh7);
-            let mut bl = Vec::new();
+            let mut bl = MoveList::new();
             movegen::generate_legal(&pos, &mut bl);
             eprintln!("{}: Qh7 gives_check={}, legal_after={}, is_mate={}",
-                name, gives_ck, bl.len(), bl.is_empty() && pos.in_check());
+                name, gives_ck, bl.len(), bl.len() == 0 && pos.in_check());
             pos.undo_move(qh7);
         } else {
             eprintln!("{}: Qh7 NOT in legal moves!", name);

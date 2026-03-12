@@ -209,6 +209,108 @@ pub struct ExtMove {
     pub value: i32,
 }
 
+pub struct MoveList {
+    moves: std::mem::MaybeUninit<[ExtMove; MAX_MOVES]>,
+    pub len: usize,
+}
+
+impl MoveList {
+    #[inline]
+    pub fn new() -> Self {
+        MoveList {
+            moves: std::mem::MaybeUninit::uninit(),
+            len: 0,
+        }
+    }
+
+    #[inline]
+    pub fn buf_mut(&mut self) -> &mut [ExtMove; MAX_MOVES] {
+        unsafe { self.moves.assume_init_mut() }
+    }
+
+    #[inline]
+    pub fn push(&mut self, em: ExtMove) {
+        let idx = self.len;
+        unsafe { self.moves.assume_init_mut()[idx] = em; }
+        self.len += 1;
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    #[inline]
+    pub fn pop(&mut self) {
+        self.len -= 1;
+    }
+
+    #[inline]
+    pub fn swap(&mut self, a: usize, b: usize) {
+        self.buf_mut().swap(a, b);
+    }
+
+    #[inline]
+    pub fn as_slice(&self) -> &[ExtMove] {
+        unsafe { &self.moves.assume_init_ref()[..self.len] }
+    }
+
+    #[inline]
+    pub fn as_mut_slice(&mut self) -> &mut [ExtMove] {
+        let len = self.len;
+        unsafe { &mut self.moves.assume_init_mut()[..len] }
+    }
+}
+
+impl std::ops::Index<usize> for MoveList {
+    type Output = ExtMove;
+    #[inline]
+    fn index(&self, idx: usize) -> &ExtMove { unsafe { &self.moves.assume_init_ref()[idx] } }
+}
+
+impl std::ops::IndexMut<usize> for MoveList {
+    #[inline]
+    fn index_mut(&mut self, idx: usize) -> &mut ExtMove { unsafe { &mut self.moves.assume_init_mut()[idx] } }
+}
+
+pub struct SmallMoveList {
+    moves: std::mem::MaybeUninit<[ExtMove; 64]>,
+    pub len: usize,
+}
+
+impl SmallMoveList {
+    #[inline]
+    pub fn new() -> Self {
+        SmallMoveList {
+            moves: std::mem::MaybeUninit::uninit(),
+            len: 0,
+        }
+    }
+
+    #[inline]
+    pub fn push(&mut self, em: ExtMove) {
+        let idx = self.len;
+        unsafe { self.moves.assume_init_mut()[idx] = em; }
+        self.len += 1;
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.len
+    }
+}
+
+impl std::ops::Index<usize> for SmallMoveList {
+    type Output = ExtMove;
+    #[inline]
+    fn index(&self, idx: usize) -> &ExtMove { unsafe { &self.moves.assume_init_ref()[idx] } }
+}
+
+impl std::ops::IndexMut<usize> for SmallMoveList {
+    #[inline]
+    fn index_mut(&mut self, idx: usize) -> &mut ExtMove { unsafe { &mut self.moves.assume_init_mut()[idx] } }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Bound {

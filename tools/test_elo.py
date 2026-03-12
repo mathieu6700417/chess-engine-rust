@@ -75,8 +75,80 @@ def elo_diff(score, n):
     return elo, margin
 
 
+def expected_score(engine_elo, opponent_elo):
+    """Expected score for engine_elo vs opponent_elo (logistic model)."""
+    return 1.0 / (1.0 + 10.0 ** ((opponent_elo - engine_elo) / 400.0))
+
+
+def mle_elo(all_games):
+    """
+    Maximum likelihood Elo estimate from all games across all levels.
+    all_games: list of (opponent_elo, result) where result is 1.0/0.5/0.0
+    Uses binary search: find E where predicted total score == actual total score.
+    """
+    if not all_games:
+        return 0.0, 0.0, 0.0
+
+    actual_score = sum(r for _, r in all_games)
+    n = len(all_games)
+
+    def predicted_score(e):
+        return sum(expected_score(e, opp) for opp, _ in all_games)
+
+    # Binary search for E
+    lo, hi = 500.0, 4000.0
+    for _ in range(100):
+        mid = (lo + hi) / 2.0
+        if predicted_score(mid) < actual_score:
+            lo = mid
+        else:
+            hi = mid
+    best_elo = (lo + hi) / 2.0
+
+    # 95% CI via log-likelihood ratio
+    # Find E where log-likelihood drops by 1.92 (chi2 df=1, 95%)
+    def log_likelihood(e):
+        ll = 0.0
+        for opp, r in all_games:
+            p = max(1e-9, min(1 - 1e-9, expected_score(e, opp)))
+            if r == 1.0:
+                ll += math.log(p)
+            elif r == 0.0:
+                ll += math.log(1 - p)
+            else:
+                ll += math.log(2 * p * (1 - p))  # draw likelihood approx
+        return ll
+
+    ll_max = log_likelihood(best_elo)
+    threshold = ll_max - 1.92
+
+    # Find lower bound
+    lo_ci = best_elo - 500
+    hi_ci = best_elo
+    for _ in range(60):
+        mid = (lo_ci + hi_ci) / 2.0
+        if log_likelihood(mid) < threshold:
+            lo_ci = mid
+        else:
+            hi_ci = mid
+    elo_lo = (lo_ci + hi_ci) / 2.0
+
+    # Find upper bound
+    lo_ci = best_elo
+    hi_ci = best_elo + 500
+    for _ in range(60):
+        mid = (lo_ci + hi_ci) / 2.0
+        if log_likelihood(mid) < threshold:
+            hi_ci = mid
+        else:
+            lo_ci = mid
+    elo_hi = (lo_ci + hi_ci) / 2.0
+
+    return best_elo, elo_lo, elo_hi
+
+
 def run_match(engine_path, sf_path, sf_elo, num_games, time_limit):
-    """Run a match at a given Stockfish Elo level. Returns (wins, draws, losses, score)."""
+    """Run a match at a given Stockfish Elo level. Returns (wins, draws, losses, score, game_results)."""
     engine = chess.engine.SimpleEngine.popen_uci(engine_path)
     engine.configure({"Hash": 64, "Threads": 1})
 
@@ -92,6 +164,7 @@ def run_match(engine_path, sf_path, sf_elo, num_games, time_limit):
     draws = 0
     losses = 0
     score = 0.0
+    game_results = []
 
     for i in range(num_games):
         engine_is_white = (i % 2 == 0)
@@ -104,6 +177,7 @@ def run_match(engine_path, sf_path, sf_elo, num_games, time_limit):
         else:
             losses += 1
         score += result
+        game_results.append((sf_elo, result))
 
         # Progress indicator
         marker = "+" if result == 1.0 else ("=" if result == 0.5 else "-")
@@ -114,7 +188,7 @@ def run_match(engine_path, sf_path, sf_elo, num_games, time_limit):
     engine.quit()
     stockfish.quit()
 
-    return wins, draws, losses, score
+    return wins, draws, losses, score, game_results
 
 
 def main():
@@ -143,17 +217,19 @@ def main():
     print()
 
     results = []
+    all_games = []  # (opponent_elo, result) for MLE across all levels
 
     for sf_elo in levels:
         print(f"--- SF Elo {sf_elo} ({args.games} games) ---")
         t0 = time.time()
-        w, d, l, sc = run_match(args.engine, args.sf, sf_elo, args.games, args.time)
+        w, d, l, sc, game_results = run_match(args.engine, args.sf, sf_elo, args.games, args.time)
         elapsed = time.time() - t0
 
         elo, margin = elo_diff(sc, args.games)
         pct = 100.0 * sc / args.games
 
         results.append((sf_elo, w, d, l, sc, pct, elo, margin, elapsed))
+        all_games.extend(game_results)
         print(f"  W/D/L: {w}/{d}/{l}  Score: {sc:.1f}/{args.games} ({pct:.0f}%)  "
               f"Elo diff: {elo:+.0f} +/- {margin:.0f}  ({elapsed:.0f}s)")
         print()
@@ -169,16 +245,22 @@ def main():
         print(f"{sf_elo:>7}  {w:>4} {d:>4} {l:>4}  {sc:>4.1f}/{args.games:<3}  {pct:>4.0f}%  "
               f"{elo:>+6.0f}+/-{margin:<3.0f}  {est_elo:>7.0f}")
 
+    # Global MLE estimate from all games
+    total_w = sum(r[1] for r in results)
+    total_d = sum(r[2] for r in results)
+    total_l = sum(r[3] for r in results)
+    total_sc = sum(r[4] for r in results)
+    total_n = len(all_games)
+
+    print("-" * 78)
+    print(f"{'TOTAL':>7}  {total_w:>4} {total_d:>4} {total_l:>4}  "
+          f"{total_sc:>4.1f}/{total_n:<3}  {100*total_sc/total_n:>4.0f}%")
     print("=" * 78)
 
-    # Weighted average estimate
-    total_score = sum(r[4] for r in results)
-    total_n = len(results) * args.games
-    if total_n > 0:
-        # Use the level where engine scores closest to 50% for best estimate
-        best = min(results, key=lambda r: abs(r[5] - 50.0))
-        est = best[0] + best[6]
-        print(f"\nBest Elo estimate: ~{est:.0f} (from {best[5]:.0f}% vs SF {best[0]})")
+    if all_games:
+        best_elo, elo_lo, elo_hi = mle_elo(all_games)
+        print(f"\nElo estimate (MLE, {total_n} games): {best_elo:.0f}  "
+              f"[95% CI: {elo_lo:.0f} - {elo_hi:.0f}]")
 
 
 if __name__ == "__main__":

@@ -33,10 +33,11 @@ fn trace_qg6_root_search() {
     eprintln!("Static eval (Black POV): {}", eval_after);
 
     // List Black's legal moves
-    let mut legal = Vec::new();
+    let mut legal = MoveList::new();
     movegen::generate_legal(&pos, &mut legal);
     eprintln!("Black legal moves ({}):", legal.len());
-    for em in &legal {
+    for i in 0..legal.len() {
+        let em = &legal[i];
         eprint!("{} ", move_to_uci(em.mv));
     }
     eprintln!();
@@ -62,11 +63,11 @@ fn trace_qg6_root_search() {
     eprintln!("Static eval (White POV): {}", eval_w);
 
     // List White legal moves
-    let mut wlegal = Vec::new();
+    let mut wlegal = MoveList::new();
     movegen::generate_legal(&pos, &mut wlegal);
     eprintln!("White legal moves ({}):", wlegal.len());
-    for em in &wlegal {
-        eprint!("{} ", move_to_uci(em.mv));
+    for i in 0..wlegal.len() {
+        eprint!("{} ", move_to_uci(wlegal[i].mv));
     }
     eprintln!();
 
@@ -77,19 +78,19 @@ fn trace_qg6_root_search() {
     // Try playing Qxh6 and check if checkmate
     let qxh6 = Move::new(g6, h6);
     pos.do_move(qxh6);
-    let mut black_legal = Vec::new();
+    let mut black_legal = MoveList::new();
     movegen::generate_legal(&pos, &mut black_legal);
     eprintln!("After Qxh6: {} legal moves, in_check: {}, is_mate: {}",
-        black_legal.len(), pos.in_check(), black_legal.is_empty() && pos.in_check());
+        black_legal.len(), pos.in_check(), black_legal.len() == 0 && pos.in_check());
     pos.undo_move(qxh6);
 
     // Try playing Qxg7 and check if checkmate
     let qxg7 = Move::new(g6, g7);
     pos.do_move(qxg7);
-    black_legal.clear();
+    let mut black_legal = MoveList::new();
     movegen::generate_legal(&pos, &mut black_legal);
     eprintln!("After Qxg7: {} legal moves, in_check: {}, is_mate: {}",
-        black_legal.len(), pos.in_check(), black_legal.is_empty() && pos.in_check());
+        black_legal.len(), pos.in_check(), black_legal.len() == 0 && pos.in_check());
     pos.undo_move(qxg7);
 
     // Search from this position (after Qg6 Qxe5)
